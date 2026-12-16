@@ -4,6 +4,7 @@
 //! placeholder until its own task lands.
 
 mod clipboard;
+mod input;
 mod keys;
 mod scale;
 mod x11;
@@ -174,6 +175,11 @@ fn desktop_scale() -> f64 {
     let Some(resources) = resources else { return 1.0 };
     let text = String::from_utf8_lossy(&resources);
     scale::xft_dpi(&text).map_or(1.0, |dpi| dpi / 96.0)
+}
+
+/// Watches real (non-XTEST) key releases and reports each as a VK for the hotkey layer.
+pub fn watch_real_key_releases(on_release: fn(u16)) {
+    input::watch_real_key_releases(on_release)
 }
 
 /// The local date and time: year, month, day, hour, minute, second (for the log).

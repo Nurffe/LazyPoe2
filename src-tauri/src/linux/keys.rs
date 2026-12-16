@@ -85,6 +85,64 @@ pub(crate) fn vk_to_keycode(vk: u16) -> Option<u8> {
     })
 }
 
+/// The Windows virtual-key code of an X keycode: the reverse of `vk_to_keycode`. Each physical
+/// modifier answers with its side-specific VK (the caller folds left and right into one);
+/// every other key answers with the VK `vk_to_keycode` maps to it.
+pub(crate) fn keycode_to_vk(code: u8) -> Option<u16> {
+    match code {
+        // Modifiers: one entry per physical key, matching `vk_to_keycode`'s side entries.
+        50 => Some(0xA0),  // Shift left
+        62 => Some(0xA1),  // Shift right
+        37 => Some(0xA2),  // Ctrl left
+        105 => Some(0xA3), // Ctrl right
+        64 => Some(0xA4),  // Alt left
+        108 => Some(0xA5), // Alt right
+        9 => Some(0x1B),   // Escape
+        22 => Some(0x08),  // Backspace
+        23 => Some(0x09),  // Tab
+        36 => Some(0x0D),  // Return
+        65 => Some(0x20),  // Space
+        19 => Some(0x30),  // 0
+        10..=18 => Some(0x31 + (code - 10) as u16), // 1 .. 9
+        67..=76 => Some(0x70 + (code - 67) as u16), // F1 .. F10
+        95 => Some(0x7A),  // F11
+        96 => Some(0x7B),  // F12
+        191..=202 => Some(0x7C + (code - 191) as u16), // F13 .. F24
+        112 => Some(0x21), // Prior (Page up)
+        117 => Some(0x22), // Next (Page down)
+        115 => Some(0x23), // End
+        110 => Some(0x24), // Home
+        113 => Some(0x25), // Left
+        111 => Some(0x26), // Up
+        114 => Some(0x27), // Right
+        116 => Some(0x28), // Down
+        118 => Some(0x2D), // Insert
+        119 => Some(0x2E), // Delete
+        49 => Some(0xC0),  // grave / tilde
+        47 => Some(0xBA),  // ; :
+        21 => Some(0xBB),  // = +
+        59 => Some(0xBC),  // , <
+        20 => Some(0xBD),  // - _
+        60 => Some(0xBE),  // . >
+        61 => Some(0xBF),  // / ?
+        34 => Some(0xDB),  // [ {
+        51 => Some(0xDC),  // backslash / pipe
+        35 => Some(0xDD),  // ] }
+        48 => Some(0xDE),  // ' "
+        87..=89 => Some(0x61 + (code - 87) as u16), // numpad 1 .. 3 (classic positions)
+        83..=85 => Some(0x64 + (code - 83) as u16), // numpad 4 .. 6
+        79..=81 => Some(0x67 + (code - 79) as u16), // numpad 7 .. 9
+        63 => Some(0x6A),  // numpad *
+        86 => Some(0x6B),  // numpad +
+        82 => Some(0x6D),  // numpad -
+        91 => Some(0x6E),  // numpad .
+        106 => Some(0x6F), // numpad /
+        90 => Some(0x60),  // numpad 0
+        // Letters: ask `vk_to_keycode` itself, so the single table stays the source of truth.
+        _ => (0x41u16..=0x5A).find(|&vk| vk_to_keycode(vk) == Some(code)),
+    }
+}
+
 /// True while the key or mouse button behind a Windows virtual-key code is physically held
 /// down. Modifier VKs answer "either side": a binding for Ctrl means either physical Ctrl.
 /// Mouse buttons are read from the pointer's state mask instead of the key map. `false` when
@@ -142,4 +200,32 @@ fn key_code_down(shared: &super::x11::Shared, keycode: u8) -> bool {
 fn keymap_has(keys: &[u8], keycode: u8) -> bool {
     let bit = keycode as usize;
     matches!(keys.get(bit / 8), Some(byte) if byte & (1 << (bit % 8)) != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keycode_round_trip() {
+        for vk in [0x41u16, 0x43, 0x56, 0x74, 0x1B] {
+            assert_eq!(keycode_to_vk(vk_to_keycode(vk).unwrap()), Some(vk));
+        }
+        assert_eq!(keycode_to_vk(64), Some(0xA4)); // left Alt; either_side folds it to 0x12
+    }
+
+    static RECORDED: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+    fn recorded() -> &'static std::sync::Mutex<Vec<u16>> { &RECORDED }
+
+    #[test]
+    #[ignore]
+    fn xtest_releases_are_not_real_releases() {
+        super::super::input::watch_real_key_releases(|vk| recorded().lock().unwrap().push(vk));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        recorded().lock().unwrap().clear();
+        send_key(0x12, false);
+        send_key(0x12, true);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(recorded().lock().unwrap().is_empty());
+    }
 }

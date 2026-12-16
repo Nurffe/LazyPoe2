@@ -308,8 +308,7 @@ static RELEASED_BY_COPY: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 
 static KEYBOARD_HOOK: AtomicBool = AtomicBool::new(false);
 
 /// Ctrl, Alt, Shift: the keyboard says which side (0xA0–0xA5), the bindings say neither.
-#[cfg(windows)]
-fn either_side(vk: u32) -> u32 {
+pub(crate) fn either_side(vk: u32) -> u32 {
     match vk {
         0xA0 | 0xA1 => 0x10,
         0xA2 | 0xA3 => 0x11,
@@ -369,7 +368,11 @@ pub fn start_mouse_hook(app: AppHandle) {
     });
 }
 
-/// No low-level hooks off Windows yet: nothing to install, no thread to run (Task 6 brings the
-/// X11 input side).
+/// On Linux the keyboard side is the XInput2 raw release watcher: no mouse hook yet.
 #[cfg(not(windows))]
-pub fn start_mouse_hook(_app: AppHandle) {}
+pub fn start_mouse_hook(_app: AppHandle) {
+    crate::win::watch_real_key_releases(|vk| {
+        RELEASED_BY_COPY[(vk & 0xFF) as usize].store(false, Ordering::SeqCst);
+    });
+    KEYBOARD_HOOK.store(true, Ordering::SeqCst);
+}
