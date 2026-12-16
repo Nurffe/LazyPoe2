@@ -122,9 +122,7 @@ fn prepare_spare(app: &AppHandle) {
             .inner_size(460.0, 600.0)
             .min_inner_size(280.0, 120.0)
             .visible(false)
-            // Diagnostic 2026-12-16f: opaque on purpose, to tell "stacked under the game"
-            // from "transparent window paints nothing". Revert to true once settled.
-            .transparent(false)
+            .transparent(true)
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)

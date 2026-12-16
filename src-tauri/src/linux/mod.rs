@@ -185,7 +185,10 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
             // The labels must let every click reach the game underneath.
             let _ = window.set_ignore_cursor_events(true);
         }
-        gtk_window.upcast_ref::<gtk::Widget>().show();
+        // show_all(), not show(): Tauri's own path (tao's WindowRequest::Visible handler)
+        // recursively shows the whole widget tree, webview included. Showing only the
+        // top-level leaves the webview unmapped forever: a grey window with nothing painted.
+        gtk_window.upcast_ref::<gtk::Widget>().show_all();
         // Where did it really land? KWin places special window types at its own spot when the
         // client asked for none, so log the mapped geometry instead of trusting the request.
         let watcher = window.clone();
