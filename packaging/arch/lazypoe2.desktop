@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LazyPoe2
+Comment=A crafting and price check overlay for Path of Exile 2
+Exec=lazypoe2
+Icon=lazypoe2
+Terminal=false
+Categories=Utility;

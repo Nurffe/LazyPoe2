@@ -1,0 +1,45 @@
+# Arch package for LazyPoe2 on Linux, built from the committed checkout.
+#
+# Build and install: cd packaging/arch && makepkg -si
+#   Needs network access: npm ci and cargo download packages while building.
+# Update: git pull in the repo, then run the same makepkg -si again.
+# Remove: sudo pacman -R lazypoe2-git
+
+pkgname=lazypoe2-git
+pkgver=0.3.15
+pkgrel=1
+pkgdesc="A crafting and price check overlay for Path of Exile 2"
+arch=('x86_64')
+url='https://github.com/Nurffe/LazyPoe2'
+license=('GPL-3.0-only')
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator')
+makedepends=('rust' 'npm' 'git')
+source=("lazypoe2::git+file://$startdir/../..")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/lazypoe2"
+  local describe
+  describe="$(git describe --tags --long 2>/dev/null)" || true
+  if [ -n "$describe" ]; then
+    printf '%s\n' "${describe#v}" | tr '-' '.'
+  else
+    printf '0.3.15.r%s.%s\n' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  fi
+}
+
+build() {
+  cd "$srcdir/lazypoe2"
+  npm ci
+  npm run tauri build -- --no-bundle
+}
+
+package() {
+  cd "$srcdir/lazypoe2"
+  install -Dm755 src-tauri/target/release/lazy-poe2 "$pkgdir/usr/bin/lazypoe2"
+  install -Dm644 src-tauri/icons/128x128.png \
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/lazypoe2.png"
+  install -Dm644 packaging/arch/lazypoe2.desktop \
+    "$pkgdir/usr/share/applications/lazypoe2.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
