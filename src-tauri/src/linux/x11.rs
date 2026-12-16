@@ -157,6 +157,26 @@ pub(crate) fn title_is_game(conn: &Shared, window: u32) -> bool {
     false
 }
 
+/// Makes `window` a transient of `parent` (`WM_TRANSIENT_FOR`), or removes that link when
+/// `parent` is `None`. KWin always stacks a transient right above its main window, even when
+/// the main window sits in a higher layer: the focused fullscreen game is in KWin's "active"
+/// layer, above every keep-above window, so this is what keeps the overlay over the game.
+/// Errors are ignored: without the link the overlay is merely stacked like before.
+pub(crate) fn set_transient_for(conn: &Shared, window: u32, parent: Option<u32>) {
+    use x11rb::protocol::xproto::PropMode;
+    use x11rb::wrapper::ConnectionExt as _;
+    let property = u32::from(AtomEnum::WM_TRANSIENT_FOR);
+    let sent = match parent {
+        Some(parent) => {
+            conn.0.change_property32(PropMode::REPLACE, window, property, AtomEnum::WINDOW, &[parent]).map(|c| c.ignore_error())
+        }
+        None => conn.0.delete_property(window, property).map(|c| c.ignore_error()),
+    };
+    if sent.is_ok() {
+        let _ = conn.0.flush();
+    }
+}
+
 /// The window the WM reports as active (`_NET_ACTIVE_WINDOW`), or `None` when it reports none.
 pub(crate) fn active_window(conn: &Shared) -> Option<u32> {
     let atoms = net_atoms(conn)?;

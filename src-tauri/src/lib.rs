@@ -270,6 +270,9 @@ pub fn run() {
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
             hotkeys::start_mouse_hook(handle.clone());
+            // Starts the clipboard change watcher now (Linux): started by the first mod check, it
+            // could still be connecting when the game copies, and that copy would go unseen.
+            let _ = win::clipboard_sequence();
             // X11 reports no scale factor: every webview zooms to the desktop DPI instead
             // (Windows scales itself, so set_zoom there would double-zoom).
             #[cfg(not(windows))]

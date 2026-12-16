@@ -66,6 +66,7 @@ fn watch(conn: RustConnection, screen: usize) {
         crate::log::line("LazyPoe2: could not select CLIPBOARD change events; the clipboard counter stays 0.");
         return;
     }
+    crate::log::line("Clipboard change watcher running.");
     loop {
         match conn.wait_for_event() {
             Ok(x11rb::protocol::Event::XfixesSelectionNotify(event)) => {

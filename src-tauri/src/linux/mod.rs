@@ -127,6 +127,18 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
     let app = window.app_handle().clone();
     let _ = app.run_on_main_thread(move || {
         let Ok(gtk_window) = window.gtk_window() else { return };
+        // A transient of the game, set before the window is mapped: KWin then stacks it right
+        // above the game, even when the game is fullscreen and focused (keep-above alone stays
+        // under it there). Read again at each show: the game may have restarted.
+        if let (Some(conn), Some(id)) = (x11::conn(), window_id(&window)) {
+            let game = find_game_window().map(|g| g as u32);
+            x11::set_transient_for(conn, id as u32, game);
+            crate::debug::line(format!(
+                "[overlay] {} stacked as a transient of {}",
+                window.label(),
+                game.map_or("nothing (no game window)".to_string(), |g| format!("the game ({g:#x})"))
+            ));
+        }
         // Never takes focus, unlike Tauri's own show(): the game keeps it.
         let win = gtk_window.upcast_ref::<gtk::Window>();
         win.set_accept_focus(false);
@@ -368,6 +380,34 @@ mod linux_tests {
         use x11rb::protocol::xproto::ConnectionExt as _;
         if let Ok(cookie) = conn.0.destroy_window(window) {
             let _ = cookie.check();
+        }
+        let _ = conn.0.flush();
+    }
+
+    #[test]
+    #[ignore] // needs X: xvfb-run -a cargo test -- --include-ignored
+    fn overlay_becomes_a_transient_of_the_game() {
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, WindowClass};
+        let _serial = xvfb_serial();
+        let game = create_fake_game_window();
+        let conn = x11::conn().unwrap();
+        let overlay = conn.0.generate_id().unwrap();
+        conn.0
+            .create_window(0, overlay, x11::root(conn), 0, 0, 10, 10, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::default())
+            .unwrap()
+            .check()
+            .unwrap();
+        let transient_for = || x11::get_property_bytes(conn, overlay, u32::from(AtomEnum::WM_TRANSIENT_FOR)).unwrap_or_default();
+
+        x11::set_transient_for(conn, overlay, Some(game));
+        assert_eq!(transient_for(), game.to_le_bytes().to_vec());
+        x11::set_transient_for(conn, overlay, None);
+        assert!(transient_for().is_empty());
+
+        for window in [overlay, game] {
+            if let Ok(cookie) = conn.0.destroy_window(window) {
+                let _ = cookie.check();
+            }
         }
         let _ = conn.0.flush();
     }

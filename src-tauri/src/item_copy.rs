@@ -25,6 +25,15 @@ const SETTLE: Duration = Duration::from_millis(60);
 /// Sends Ctrl+C to the game and returns the copied item text (one clipboard read).
 pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
     let before = win::clipboard_sequence();
+    if crate::debug::on() {
+        crate::debug::line(format!(
+            "[copy] clipboard counter {before}; held before the copy: Ctrl {}, Alt {}, Shift {}, shortcut keys {:?}",
+            win::is_key_down(CONTROL),
+            win::is_key_down(MENU),
+            win::is_key_down(SHIFT),
+            shortcut_keys.iter().filter(|&&vk| win::is_key_down(vk)).collect::<Vec<_>>()
+        ));
+    }
 
     crate::hotkeys::forget_released_keys();
     release_held(shortcut_keys);
@@ -35,6 +44,9 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
     while seen == before {
         if started.elapsed() > COPY_TIMEOUT {
             crate::log::line(format!("Mod check: the game copied nothing in {} ms.", COPY_TIMEOUT.as_millis()));
+            if crate::debug::on() {
+                diagnose_no_copy(before);
+            }
             return Err("No item text on the clipboard (is the cursor over an item?)".to_string());
         }
         sleep(SEQUENCE_POLL);
@@ -60,6 +72,28 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
         // Only its size in the log: it may be anything the user had copied.
         Err(format!("The game copied something that isn't an item's text ({} characters)", text.chars().count()))
     }
+}
+
+/// Recording only: why the copy wasn't seen. The counter never moved, so the clipboard wasn't
+/// read yet: this is this key press's one read. It tells "the game copied but the change went
+/// unnoticed" (an item's text is there) from "the game never got Ctrl + C". Only the kind and
+/// size of the text are written, never the text.
+fn diagnose_no_copy(before: u32) {
+    let now = win::clipboard_sequence();
+    let held = format!(
+        "Ctrl {}, Alt {}, Shift {}",
+        win::is_key_down(CONTROL),
+        win::is_key_down(MENU),
+        win::is_key_down(SHIFT)
+    );
+    let content = match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+        Ok(text) if text.starts_with("Item Class:") || text.starts_with("Classe d") => {
+            format!("an item's text ({} lines): the game copied, but the change wasn't noticed", text.lines().count())
+        }
+        Ok(text) => format!("something else ({} characters): the game didn't copy", text.chars().count()),
+        Err(e) => format!("unreadable ({e})"),
+    };
+    crate::debug::line(format!("[copy] no change seen: counter {before} -> {now}; held now: {held}; the clipboard holds {content}"));
 }
 
 /// Time between the injected key events. Sent all at once, the game (which reads the keyboard
@@ -102,6 +136,10 @@ fn send_copy() {
         events.push((CONTROL, true));
     }
 
+    if crate::debug::on() {
+        let keys: Vec<String> = events.iter().map(|(vk, up)| format!("{vk:#04x} {}", if *up { "up" } else { "down" })).collect();
+        crate::debug::line(format!("[copy] keys sent: {}", keys.join(", ")));
+    }
     for (i, (vk, up)) in events.iter().enumerate() {
         if i > 0 {
             sleep(KEY_GAP);
