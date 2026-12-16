@@ -6,6 +6,7 @@ mod diagnostics;
 mod hot_corner;
 mod hotkeys;
 mod item_copy;
+mod keys;
 mod labels;
 mod log;
 mod ocr;
@@ -16,6 +17,7 @@ mod supporter;
 mod trade;
 mod trade_session;
 mod tray;
+#[cfg_attr(not(windows), path = "linux/mod.rs")]
 mod win;
 
 use serde::Serialize;

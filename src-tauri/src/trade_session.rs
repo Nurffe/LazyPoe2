@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
+#[cfg(windows)]
 use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
 
 /// Loaded once, kept in memory while the app runs.
@@ -20,6 +22,7 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("trade-login.bin"))
 }
 
+#[cfg(windows)]
 fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut output = CRYPT_INTEGER_BLOB::default();
@@ -35,6 +38,12 @@ fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
         let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
         Some(bytes)
     }
+}
+
+/// Off Windows the session file is kept as it is until Task 7 decides how Linux stores it.
+#[cfg(not(windows))]
+fn protect(data: &[u8], _encrypt: bool) -> Option<Vec<u8>> {
+    Some(data.to_vec())
 }
 
 /// The POESESSID, if the user gave one.
@@ -90,7 +99,7 @@ pub fn trade_login_clear(app: AppHandle) -> Result<(), String> {
     store(&app, None)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::protect;
 

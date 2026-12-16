@@ -6,20 +6,23 @@
 //! reserved: it still reaches the game and other apps (Exiled Exchange's F5, a browser…).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
+#[cfg(windows)]
+use std::sync::OnceLock;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+#[cfg(windows)]
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, SetWindowsHookExW,
-    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYUP, WM_SYSKEYUP, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYUP, WM_SYSKEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
-use crate::{debug, overlay};
+use crate::{debug, keys, overlay};
 use crate::settings::{self, Binding};
 use crate::win::{is_game_focused, is_key_down};
 
@@ -174,6 +177,7 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
 
 // ---- Mouse buttons -------------------------------------------------------
 
+#[cfg(windows)]
 static HOOK_APP: OnceLock<AppHandle> = OnceLock::new();
 /// Button-up message to swallow after a swallowed button-down (0 = none).
 static SWALLOW_UP: AtomicU32 = AtomicU32::new(0);
@@ -185,11 +189,12 @@ pub fn action_button_held() -> bool {
 }
 
 fn modifiers_match(binding: &Binding) -> bool {
-    binding.has("Ctrl") == is_key_down(VK_CONTROL)
-        && binding.has("Alt") == is_key_down(VK_MENU)
-        && binding.has("Shift") == is_key_down(VK_SHIFT)
+    binding.has("Ctrl") == is_key_down(keys::CONTROL)
+        && binding.has("Alt") == is_key_down(keys::MENU)
+        && binding.has("Shift") == is_key_down(keys::SHIFT)
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0
         && let Some(app) = HOOK_APP.get()
@@ -248,9 +253,7 @@ pub fn watch_show_window_key(app: AppHandle) {
             refreshed = std::time::Instant::now();
         }
         // Down: one of the keys (main or alternate) with its modifiers.
-        let pressed = bindings.iter().find(|b| {
-            is_key_down(windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(b.vk as u16)) && modifiers_match(b)
-        });
+        let pressed = bindings.iter().find(|b| is_key_down(b.vk as u16) && modifiers_match(b));
         let down = pressed.is_some();
         if let Some(b) = pressed.filter(|_| !was_down) {
             debug::line(format!("[keys] {} seen: opening the LazyPoe2 window (the key still reaches other apps)", b.label));
@@ -275,7 +278,7 @@ fn reserve_reason(app: &AppHandle, action: Action) -> &'static str {
 /// Which kind of window is in front: never its title (it could be anything personal).
 fn front_window(app: &AppHandle) -> String {
     let fg = crate::win::foreground();
-    if crate::win::find_game_window().is_some_and(|g| g.0 as isize == fg) {
+    if crate::win::find_game_window().is_some_and(|g| g == fg) {
         let size = crate::win::game_client_rect().map(|r| format!(", client area {}x{}", r.width, r.height)).unwrap_or_default();
         return format!("the game{size}");
     }
@@ -283,7 +286,7 @@ fn front_window(app: &AppHandle) -> String {
         return "the LazyPoe2 overlay".into();
     }
     if let Some(main) = app.get_webview_window("main")
-        && main.hwnd().is_ok_and(|h| h.0 as isize == fg)
+        && crate::win::window_id(&main).is_some_and(|id| id == fg)
     {
         return "the LazyPoe2 window".into();
     }
@@ -305,6 +308,7 @@ static RELEASED_BY_COPY: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 
 static KEYBOARD_HOOK: AtomicBool = AtomicBool::new(false);
 
 /// Ctrl, Alt, Shift: the keyboard says which side (0xA0–0xA5), the bindings say neither.
+#[cfg(windows)]
 fn either_side(vk: u32) -> u32 {
     match vk {
         0xA0 | 0xA1 => 0x10,
@@ -314,6 +318,7 @@ fn either_side(vk: u32) -> u32 {
     }
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && matches!(wparam.0 as u32, WM_KEYUP | WM_SYSKEYUP) {
         // SAFETY: for WH_KEYBOARD_LL, lparam points to a KBDLLHOOKSTRUCT.
@@ -340,11 +345,11 @@ pub fn released_by_copy(vk: u16) {
 
 /// Whether the user holds this key down (Ctrl, Alt, Shift: either side), released by the copy or not.
 pub fn key_held(vk: u16) -> bool {
-    is_key_down(windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(vk))
-        || RELEASED_BY_COPY[(vk & 0xFF) as usize].load(Ordering::SeqCst)
+    is_key_down(vk) || RELEASED_BY_COPY[(vk & 0xFF) as usize].load(Ordering::SeqCst)
 }
 
 /// Installs the low-level mouse and keyboard hooks on their own thread (they need a message loop).
+#[cfg(windows)]
 pub fn start_mouse_hook(app: AppHandle) {
     let _ = HOOK_APP.set(app);
     std::thread::spawn(|| {
@@ -363,3 +368,8 @@ pub fn start_mouse_hook(app: AppHandle) {
         }
     });
 }
+
+/// No low-level hooks off Windows yet: nothing to install, no thread to run (Task 3 brings the
+/// X11 input side).
+#[cfg(not(windows))]
+pub fn start_mouse_hook(_app: AppHandle) {}

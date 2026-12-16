@@ -3,15 +3,22 @@
 //! nothing is sent to the game.
 
 use serde::Serialize;
+#[cfg(windows)]
 use windows::core::{Interface, HSTRING};
+#[cfg(windows)]
 use windows::Globalization::Language;
+#[cfg(windows)]
 use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, SoftwareBitmap};
+#[cfg(windows)]
 use windows::Media::Ocr::OcrEngine;
+#[cfg(windows)]
 use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
     BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
 };
+#[cfg(windows)]
 use windows_future::IAsyncOperation;
 
 use crate::win::Rect;
@@ -34,6 +41,7 @@ pub struct Image {
 }
 
 /// Copies this part of the screen (what the user sees: the game, under any overlay).
+#[cfg(windows)]
 pub fn capture(area: Rect) -> Result<Image, String> {
     let (w, h) = (area.width, area.height);
     if w <= 0 || h <= 0 {
@@ -76,7 +84,13 @@ pub fn capture(area: Rect) -> Result<Image, String> {
     Ok(Image { width: w, height: h, pixels })
 }
 
+#[cfg(not(windows))]
+pub fn capture(_area: Rect) -> Result<Image, String> {
+    Err("Screen read isn't available on Linux yet.".into())
+}
+
 /// The OCR engine for the game's language ("en", "fr"), else for the user's languages.
+#[cfg(windows)]
 fn engine(language: &str) -> Result<OcrEngine, String> {
     let tags: &[&str] = if language == "fr" { &["fr-FR", "fr"] } else { &["en-US", "en-GB", "en"] };
     for tag in tags {
@@ -91,8 +105,14 @@ fn engine(language: &str) -> Result<OcrEngine, String> {
         .map_err(|_| "Windows has no text recognition for your language: add English in Windows' language settings.".to_string())
 }
 
+#[cfg(not(windows))]
+pub fn read(_image: &Image, _language: &str, _scale: u32, _origin: (i32, i32)) -> Result<Vec<Line>, String> {
+    Err("Screen read isn't available on Linux yet.".into())
+}
+
 /// Reads the text in the image. `scale`: the image is enlarged this many times first (small
 /// game text reads better bigger); the boxes are in the original image's pixels, plus `origin`.
+#[cfg(windows)]
 pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let max = OcrEngine::MaxImageDimension().unwrap_or(4096) as i32;
     let scale = (scale.max(1) as i32).min((max / image.width.max(image.height)).max(1));
@@ -151,6 +171,7 @@ fn overlap(a: &Line, b: &Line) -> bool {
 }
 
 /// Each pixel becomes a `scale` × `scale` square.
+#[cfg(windows)]
 fn enlarge(image: &Image, scale: i32) -> Image {
     let (w, h) = (image.width * scale, image.height * scale);
     let mut pixels = vec![0u8; (w * h * 4) as usize];
@@ -166,6 +187,7 @@ fn enlarge(image: &Image, scale: i32) -> Image {
     Image { width: w, height: h, pixels }
 }
 
+#[cfg(windows)]
 fn to_bitmap(image: &Image) -> windows::core::Result<SoftwareBitmap> {
     let writer = DataWriter::new()?;
     writer.WriteBytes(&image.pixels)?;
@@ -174,6 +196,7 @@ fn to_bitmap(image: &Image) -> windows::core::Result<SoftwareBitmap> {
 }
 
 /// An image file (PNG, JPEG, WebP…) as BGRA pixels: for tests on saved screenshots.
+#[cfg(windows)]
 #[allow(dead_code)]
 pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
     let stream = InMemoryRandomAccessStream::new()?;
@@ -193,7 +216,7 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
     Ok(Image { width, height, pixels })
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     /// Reads a saved screenshot: `OCR_IMAGE=path cargo test ocr -- --ignored --nocapture`.
     #[test]

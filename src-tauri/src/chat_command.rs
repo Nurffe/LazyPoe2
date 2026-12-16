@@ -8,10 +8,9 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, SendInput, VK_CONTROL, VK_MENU, VK_RETURN, VK_SHIFT, VK_V};
-
-use crate::item_copy::{KEY_GAP, key};
-use crate::win::is_key_down;
+use crate::item_copy::KEY_GAP;
+use crate::keys::{CONTROL, MENU, RETURN, SHIFT, V};
+use crate::win;
 
 /// Time for the game to read the pasted text before the clipboard gets the user's text back.
 const PASTE_DELAY: Duration = Duration::from_millis(150);
@@ -22,31 +21,19 @@ pub fn send(command: &str) -> Result<(), String> {
     let previous = clipboard.get_text().ok();
     clipboard.set_text(command.to_string()).map_err(|e| e.to_string())?;
 
-    let mut inputs = Vec::new();
+    let mut events = Vec::new();
     // Modifiers still held from the user's shortcut would change the keys (Alt + Enter: full screen).
-    for vk in [VK_CONTROL, VK_MENU, VK_SHIFT] {
-        if is_key_down(vk) {
-            inputs.push(key(vk, true));
+    for vk in [CONTROL, MENU, SHIFT] {
+        if win::is_key_down(vk) {
+            events.push((vk, true));
         }
     }
-    inputs.extend([
-        key(VK_RETURN, false),
-        key(VK_RETURN, true),
-        key(VK_CONTROL, false),
-        key(VK_V, false),
-        key(VK_V, true),
-        key(VK_CONTROL, true),
-        key(VK_RETURN, false),
-        key(VK_RETURN, true),
-    ]);
-    for (i, input) in inputs.iter().enumerate() {
+    events.extend([(RETURN, false), (RETURN, true), (CONTROL, false), (V, false), (V, true), (CONTROL, true), (RETURN, false), (RETURN, true)]);
+    for (i, (vk, up)) in events.iter().enumerate() {
         if i > 0 {
             sleep(KEY_GAP);
         }
-        // SAFETY: a fully initialised keyboard event.
-        unsafe {
-            SendInput(std::slice::from_ref::<INPUT>(input), std::mem::size_of::<INPUT>() as i32);
-        }
+        win::send_key(*vk, *up);
     }
 
     sleep(PASTE_DELAY);
