@@ -35,6 +35,11 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
         ));
     }
 
+    let waited = wait_modifiers_released();
+    if crate::debug::on() && !waited.is_zero() {
+        crate::debug::line(format!("[copy] waited {} ms for the held modifier(s) to lift", waited.as_millis()));
+    }
+
     crate::hotkeys::forget_released_keys();
     release_held(shortcut_keys);
     // Synthetic keys go to whichever window holds the *X* keyboard focus, which can lag behind
@@ -107,6 +112,23 @@ fn diagnose_no_copy(before: u32) {
 /// item's detailed tooltip open and stuck. Same keys, same single copy, just spaced out.
 pub(crate) const KEY_GAP: Duration = Duration::from_millis(25);
 
+/// How long the copy waits for physically held modifiers to lift, and how often it looks.
+const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(500);
+const MODIFIER_POLL: Duration = Duration::from_millis(10);
+
+/// Waits until Shift and Alt are really off the keyboard. A synthetic key-up cannot end their
+/// auto-repeat while a finger rests on the key: the server keeps repeating the press, and a
+/// repeat landing between the spaced-out Ctrl and C turns the game's Ctrl+C into Ctrl+Alt+C,
+/// which the game ignores. Waiting for the real release stops the repeats for good; the cap
+/// keeps a deliberately held modifier (the keep-open key) from stalling the copy forever.
+fn wait_modifiers_released() -> Duration {
+    let started = Instant::now();
+    while started.elapsed() < MODIFIER_RELEASE_WAIT && (win::is_key_down(SHIFT) || win::is_key_down(MENU)) {
+        sleep(MODIFIER_POLL);
+    }
+    started.elapsed()
+}
+
 /// Releases the shortcut's own key if the user still holds it (key-up only, nothing pressed):
 /// otherwise its key repeats reach the game once Alt joins the held keys (D moves the character).
 fn release_held(keys: &[u16]) {
@@ -151,5 +173,17 @@ fn send_copy() {
             sleep(KEY_GAP);
         }
         win::send_key(*vk, *up);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore] // needs a keyboard-free X: xvfb-run -a cargo test -- --include-ignored
+    fn nothing_to_wait_for_when_no_modifier_is_held() {
+        // With no key held the wait returns immediately instead of burning the whole cap.
+        assert!(wait_modifiers_released() < MODIFIER_RELEASE_WAIT);
     }
 }
