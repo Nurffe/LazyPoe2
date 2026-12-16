@@ -81,7 +81,7 @@ pub fn window_id(_window: &WebviewWindow) -> Option<WindowId> {
 
 /// Shows a window over everything without ever taking the focus; with `click_through` the
 /// mouse goes through the window too.
-pub fn show_no_activate(_window: &WebviewWindow, _click_through: bool) {}
+pub fn show_no_activate(_window: &WebviewWindow, _click_through: bool, _raise: bool) {}
 
 /// Hides a window.
 pub fn hide_window(_window: &WebviewWindow) {}
