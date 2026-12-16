@@ -576,7 +576,9 @@ async function searchTrade() {
 </template>
 
 <style>
-html.overlay, html.overlay body { background: transparent; overflow: hidden; }
+/* Diagnostic 2026-12-16f: loud opaque red instead of transparent, so a visible bar proves the
+   window reaches the screen above the game. Revert to `background: transparent` after. */
+html.overlay, html.overlay body { background: #ff0000; overflow: hidden; }
 </style>
 
 <style scoped>

@@ -192,6 +192,11 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
         let _ = gtk::glib::timeout_add_once(std::time::Duration::from_millis(400), move || {
             if let (Some(conn), Some(id)) = (x11::conn(), window_id(&watcher)) {
                 log_hint_state(conn, watcher.label(), id as u32, "400 ms after showing");
+                crate::debug::line(format!(
+                    "[overlay] {} listed by the WM as a managed client: {}",
+                    watcher.label(),
+                    x11::is_managed_client(conn, id as u32)
+                ));
                 match x11::window_geometry(conn, id as u32) {
                     Some(g) => crate::debug::line(format!(
                         "[overlay] {} mapped at {},{} {}x{}",

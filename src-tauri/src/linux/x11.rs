@@ -251,6 +251,12 @@ pub(crate) fn active_window(conn: &Shared) -> Option<u32> {
     None
 }
 
+/// Whether the WM lists `window` among its managed clients (`_NET_CLIENT_LIST` on the root).
+pub(crate) fn is_managed_client(conn: &Shared, window: u32) -> bool {
+    let Some(atoms) = net_atoms(conn) else { return false };
+    property_atoms(conn, root(conn), atoms.client_list).contains(&window)
+}
+
 /// The window with keyboard focus (`GetInputFocus`). Special focus values (none, pointer root)
 /// never equal a real window id, so callers comparing them stay correct.
 pub(crate) fn input_focus(conn: &Shared) -> Option<u32> {
