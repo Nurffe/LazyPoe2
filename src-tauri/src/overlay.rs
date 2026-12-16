@@ -131,7 +131,13 @@ fn prepare_spare(app: &AppHandle) {
             .shadow(false)
             .build();
         match built {
-            Ok(_) => crate::debug::line(format!("[overlay] {label} prepared for the next check")),
+            Ok(window) => {
+                crate::debug::line(format!("[overlay] {} prepared for the next check", window.label()));
+                // X11 reports no scale factor: zoom to the desktop DPI like the startup
+                // windows. Only off Windows, whose webviews the OS already scales.
+                #[cfg(not(windows))]
+                let _ = window.set_zoom(win::ui_scale(&window));
+            }
             Err(e) => {
                 crate::debug::line(format!("[overlay] could not prepare another overlay window: {e}"));
                 *app.state::<OverlayState>().spare.lock().unwrap() = None;
