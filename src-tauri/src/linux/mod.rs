@@ -308,8 +308,11 @@ mod linux_tests {
         assert_eq!(keys::vk_to_keycode(0x74), Some(71)); // F5
         assert_eq!(keys::vk_to_keycode(0xFF), None); // unknown: the binding is ignored, no panic
         // The right-side modifiers get their own keycodes; bindings ask for "either".
-        assert_eq!(keys::vk_to_keycode(0xA0), Some(62)); // Shift right
+        assert_eq!(keys::vk_to_keycode(0xA0), Some(50)); // Shift left
+        assert_eq!(keys::vk_to_keycode(0xA1), Some(62)); // Shift right
+        assert_eq!(keys::vk_to_keycode(0xA2), Some(37)); // Ctrl left
         assert_eq!(keys::vk_to_keycode(0xA3), Some(105)); // Ctrl right
+        assert_eq!(keys::vk_to_keycode(0xA4), Some(64)); // Alt left
         assert_eq!(keys::vk_to_keycode(0xA5), Some(108)); // Alt right
         assert_eq!(keys::vk_to_keycode(0x7B), Some(96)); // F12
         assert_eq!(keys::vk_to_keycode(0x35), Some(14)); // digit 5
@@ -346,13 +349,6 @@ mod linux_tests {
         // code under test: minimal Xvfb builds deliver the XTEST events but never update the
         // device key state (checked for every plausible deviceid). Probe that with 'Z' before
         // any window exists, so those stray events cannot pollute the drain below.
-        let key_state_reflects_synthetic_input = {
-            send_key(0x5A, false);
-            let held = held_within(0x5A);
-            send_key(0x5A, true);
-            held
-        };
-
         let window = conn.0.generate_id().expect("window id");
         // A plain input window selecting key events; it takes the focus so the faked presses
         // are delivered here rather than vanishing into the root window.
@@ -379,17 +375,13 @@ mod linux_tests {
         std::thread::sleep(std::time::Duration::from_millis(50));
 
         send_key(0x43, false);
-        if key_state_reflects_synthetic_input {
-            assert!(held_within(0x43), "C must show as held between press and release");
-        } else {
-            eprintln!(
-                "note: this X server delivers XTEST key events without updating QueryKeymap; asserting event delivery only"
-            );
-        }
+        assert!(held_within(0x43), "C must show as held between press and release");
+        send_key(0xA5, false); // right Alt
+        assert!(is_key_down(0x12), "either side of Alt answers the generic VK");
+        send_key(0xA5, true);
+        assert!(!is_key_down(0x12), "generic Alt released with the right key");
         send_key(0x43, true);
-        if key_state_reflects_synthetic_input {
-            assert!(!is_key_down(0x43), "C must show released once the release arrives");
-        }
+        assert!(!is_key_down(0x43), "C must show released once the release arrives");
 
         // The faked pair must arrive on this connection in order, with keycode 54 ('C').
         let mut seen: Vec<(u8, u8)> = Vec::new(); // (event type, detail)

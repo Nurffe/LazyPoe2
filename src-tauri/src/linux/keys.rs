@@ -35,12 +35,12 @@ pub(crate) fn vk_to_keycode(vk: u16) -> Option<u8> {
         0x7B => 96,                                           // F12
         0x7C..=0x87 => (191 + (vk - 0x7C)) as u8,             // F13 .. F24
         // Modifiers, both sides: one entry per physical key.
-        SHIFT => 50,
-        0xA0 => 62, // Shift right
-        CONTROL => 37,
-        0xA2 | 0xA3 => 105, // Ctrl right (VK_RCONTROL and the AltGr-style variant)
-        MENU => 64,
-        0xA4 | 0xA5 => 108, // Alt right
+        SHIFT | 0xA0 => 50, // Shift left
+        0xA1 => 62,         // Shift right
+        CONTROL | 0xA2 => 37, // Ctrl left
+        0xA3 => 105,        // Ctrl right
+        MENU | 0xA4 => 64,  // Alt left
+        0xA5 => 108,        // Alt right
         0x08 => 22,         // Backspace
         0x09 => 23,         // Tab
         0x0D => 36,         // Return
@@ -131,17 +131,16 @@ pub(crate) fn send_key(vk: u16, up: bool) {
     }
 }
 
-/// True when the server's key map currently reports this keycode pressed. Bit index is taken
-/// against the minimum keycode the server allows, which is not always zero.
+/// True when the server's key map currently reports this keycode pressed. The 32-byte key map
+/// has one bit per keycode counted from 0 (not from the server's min_keycode).
 fn key_code_down(shared: &super::x11::Shared, keycode: u8) -> bool {
-    let min = shared.0.setup().min_keycode as usize;
-    let bit = keycode as usize;
-    if bit < min {
-        return false;
-    }
-    let index = bit - min;
     let Some(reply) = shared.0.query_keymap().ok().and_then(|cookie| cookie.reply().ok()) else {
         return false;
     };
-    matches!(reply.keys.get(index / 8), Some(byte) if byte & (1 << (index % 8)) != 0)
+    keymap_has(&reply.keys, keycode)
+}
+
+fn keymap_has(keys: &[u8], keycode: u8) -> bool {
+    let bit = keycode as usize;
+    matches!(keys.get(bit / 8), Some(byte) if byte & (1 << (bit % 8)) != 0)
 }
