@@ -4,6 +4,7 @@
 //! placeholder until its own task lands.
 
 mod clipboard;
+mod input;
 mod keys;
 mod x11;
 
@@ -124,6 +125,11 @@ pub fn is_shown(_window: &WebviewWindow) -> bool {
 /// The display scale of a window's monitor (physical pixels per logical pixel).
 pub fn ui_scale(window: &WebviewWindow) -> f64 {
     window.scale_factor().unwrap_or(1.0)
+}
+
+/// Watches real (non-XTEST) key releases and reports each as a VK for the hotkey layer.
+pub fn watch_real_key_releases(on_release: fn(u16)) {
+    input::watch_real_key_releases(on_release)
 }
 
 /// The local date and time: year, month, day, hour, minute, second (for the log).
