@@ -88,6 +88,7 @@ const FR: Record<string, string> = {
   // ---- Options: startup and window, language
   "Startup and window": "Démarrage et fenêtre",
   "Start with Windows": "Démarrer avec Windows",
+  "Start at login": "Démarrer à la connexion",
   "LazyPoe2 waits in the tray, ready when you start the game.": "LazyPoe2 attend dans la zone de notification, prêt quand vous lancez le jeu.",
   "Hot corner": "Coin actif",
   "Keep the mouse in a corner of any screen to open LazyPoe2.": "Gardez la souris dans un coin de n'importe quel écran pour ouvrir LazyPoe2.",
@@ -99,6 +100,7 @@ const FR: Record<string, string> = {
     "Vous pouvez aussi définir un raccourci pour ouvrir la fenêtre (section Raccourcis), ou cliquer sur l'icône de la zone de notification.",
   Language: "Langue",
   "Automatic (Windows language)": "Automatique (langue de Windows)",
+  "Automatic (system language)": "Automatique (langue du système)",
   "Items copied from a French game client are read too, whatever this setting.":
     "Les objets copiés depuis un jeu en français sont aussi lus, quel que soit ce réglage.",
 
@@ -236,6 +238,7 @@ const FR: Record<string, string> = {
   "Version {version} is available.": "La version {version} est disponible.",
   "LazyPoe2 is up to date.": "LazyPoe2 est à jour.",
   "Couldn't check for updates.": "Impossible de rechercher les mises à jour.",
+  "On Linux, update with git pull and makepkg.": "Sur Linux, mettez à jour avec git pull et makepkg.",
   "The update failed. Download it from the GitHub page instead.": "La mise à jour a échoué. Téléchargez-la depuis la page GitHub.",
 
   // ---- Item view
@@ -329,6 +332,8 @@ const FR: Record<string, string> = {
     "Quiconque l'a est connecté à votre place : ne le partagez jamais, ne le publiez jamais. GGG n'autorise pas officiellement les outils à l'utiliser : à vos risques ; LazyPoe2 ne peut pas en être tenu responsable.",
   "LazyPoe2 keeps it encrypted on this PC (only your Windows account can read it), sends it only to pathofexile.com, and never writes it in its logs or diagnostic info. Logging out of the website makes it stop working.":
     "LazyPoe2 le garde chiffré sur ce PC (seul votre compte Windows peut le lire), ne l'envoie qu'à pathofexile.com et ne l'écrit jamais dans ses journaux ni ses infos de diagnostic. Se déconnecter du site le rend inutilisable.",
+  "LazyPoe2 keeps it on this PC in a file only your user account can read, sends it only to pathofexile.com, and never writes it in its logs or diagnostic info.":
+    "LazyPoe2 le garde sur ce PC dans un fichier que seul votre compte utilisateur peut lire, ne l'envoie qu'à pathofexile.com et ne l'écrit jamais dans ses journaux ni ses infos de diagnostic.",
   Remove: "Retirer",
   Save: "Enregistrer",
   "Where do I find it?": "Où le trouver ?",
@@ -567,6 +572,8 @@ const FR: Record<string, string> = {
   "Used by every check: the currency prices and the price check.": "Utilisée par tous les checks : le prix des currencies et le price check.",
   '{key} is Windows\' own "{action}" shortcut: while the game is in front, LazyPoe2 would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.':
     "{key} est le raccourci « {action} » de Windows : quand le jeu est au premier plan, LazyPoe2 le prendrait au chat du jeu et aux autres outils (Exiled Exchange colle ses commandes de chat, comme /hideout, avec Ctrl + V). Choisissez une autre touche.",
+  '{key} is the usual "{action}" shortcut: while the game is in front, LazyPoe2 would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.':
+    "{key} est le raccourci « {action} » habituel : quand le jeu est au premier plan, LazyPoe2 le prendrait au chat du jeu et aux autres outils (Exiled Exchange colle ses commandes de chat, comme /hideout, avec Ctrl + V). Choisissez une autre touche.",
   copy: "copier",
   paste: "coller",
   cut: "couper",

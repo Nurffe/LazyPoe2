@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { t } from "../i18n";
+import { isLinux } from "../platform";
 import {
   bindingFromKey,
   bindingFromMouse,
@@ -205,7 +206,9 @@ function slotWarning(id: ShortcutId, b: Binding): string {
   const mods = [...b.modifiers].sort().join("+");
   if (mods === "Ctrl" && WINDOWS_KEYS[b.code]) {
     return t(
-      "{key} is Windows' own \"{action}\" shortcut: while the game is in front, LazyPoe2 would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.",
+      isLinux
+        ? '{key} is the usual "{action}" shortcut: while the game is in front, LazyPoe2 would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.'
+        : "{key} is Windows' own \"{action}\" shortcut: while the game is in front, LazyPoe2 would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.",
       { key: b.label, action: t(WINDOWS_KEYS[b.code]) },
     );
   }

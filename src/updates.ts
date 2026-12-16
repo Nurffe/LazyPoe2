@@ -6,6 +6,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getSettings, saveSettings } from "./settings";
 import { debugLog } from "./debug";
+import { isLinux } from "./platform";
 
 const DAY = 24 * 60 * 60;
 
@@ -22,6 +23,11 @@ export const updateState = reactive({
 export const logMessage = (message: string) => invoke("log_message", { message }).catch(() => {});
 
 export async function checkForUpdate(manual: boolean): Promise<void> {
+  // No signed installers on Linux: users update their checkout with git pull and makepkg.
+  if (isLinux) {
+    if (manual) updateState.message = "On Linux, update with git pull and makepkg.";
+    return;
+  }
   if (updateState.checking) return;
   updateState.checking = true;
   updateState.message = "";
@@ -46,6 +52,7 @@ export async function checkForUpdate(manual: boolean): Promise<void> {
 
 /** At startup: checks once a day, unless turned off in the settings. */
 export async function dailyUpdateCheck(): Promise<void> {
+  if (isLinux) return;
   const settings = await getSettings();
   if (!settings.checkUpdates) return;
   if (Date.now() / 1000 - settings.lastUpdateCheck < DAY) return;

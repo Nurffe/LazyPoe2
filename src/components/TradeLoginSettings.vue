@@ -9,6 +9,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
 import { DEFAULT_TRADE_OPTIONS } from "../item/trade";
 import { t } from "../i18n";
+import { isLinux } from "../platform";
 
 const settings = ref<Settings | null>(null);
 const saved = ref(false);
@@ -114,7 +115,13 @@ onUnmounted(() => unlisten?.());
         {{ t("Anyone who has it is logged in as you: never share it, never post it. GGG doesn't officially allow tools to use it: use it at your own risk; LazyPoe2 can't be held responsible.") }}
       </p>
       <p>
-        {{ t("LazyPoe2 keeps it encrypted on this PC (only your Windows account can read it), sends it only to pathofexile.com, and never writes it in its logs or diagnostic info. Logging out of the website makes it stop working.") }}
+        {{
+          t(
+            isLinux
+              ? "LazyPoe2 keeps it on this PC in a file only your user account can read, sends it only to pathofexile.com, and never writes it in its logs or diagnostic info."
+              : "LazyPoe2 keeps it encrypted on this PC (only your Windows account can read it), sends it only to pathofexile.com, and never writes it in its logs or diagnostic info. Logging out of the website makes it stop working.",
+          )
+        }}
       </p>
     </div>
 
