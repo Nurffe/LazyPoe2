@@ -5,6 +5,7 @@
 
 mod clipboard;
 mod keys;
+mod scale;
 mod x11;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -121,9 +122,21 @@ pub fn is_shown(_window: &WebviewWindow) -> bool {
     false
 }
 
-/// The display scale of a window's monitor (physical pixels per logical pixel).
-pub fn ui_scale(window: &WebviewWindow) -> f64 {
-    window.scale_factor().unwrap_or(1.0)
+/// The display scale: physical pixels per logical pixel. X11 has no scale factor to report
+/// (it is always 1); the desktop scale comes from the root window's `RESOURCE_MANAGER`
+/// property, where HiDPI users set `Xft.dpi`, as `dpi / 96`. Read once and cached: the DPI is
+/// a login-time setting. No display or no `Xft.dpi`: 1.0.
+pub fn ui_scale(_window: &WebviewWindow) -> f64 {
+    static SCALE: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *SCALE.get_or_init(desktop_scale)
+}
+
+fn desktop_scale() -> f64 {
+    let Some(conn) = x11::conn() else { return 1.0 };
+    let resources = x11::get_property_bytes(conn, x11::root(conn), u32::from(x11rb::protocol::xproto::AtomEnum::RESOURCE_MANAGER));
+    let Some(resources) = resources else { return 1.0 };
+    let text = String::from_utf8_lossy(&resources);
+    scale::xft_dpi(&text).map_or(1.0, |dpi| dpi / 96.0)
 }
 
 /// The local date and time: year, month, day, hour, minute, second (for the log).

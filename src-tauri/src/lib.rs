@@ -270,6 +270,12 @@ pub fn run() {
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
             hotkeys::start_mouse_hook(handle.clone());
+            // X11 reports no scale factor: every webview zooms to the desktop DPI instead
+            // (Windows scales itself, so set_zoom there would double-zoom).
+            #[cfg(not(windows))]
+            for (_, window) in tauri::Manager::webview_windows(app) {
+                let _ = window.set_zoom(win::ui_scale(&window));
+            }
             hot_corner::start(handle.clone());
             let watch = handle.clone();
             std::thread::spawn(move || hotkeys::watch_show_window_key(watch));
