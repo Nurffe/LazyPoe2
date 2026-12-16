@@ -192,7 +192,7 @@ pub fn hide_for_capture(app: &AppHandle) -> Vec<WebviewWindow> {
 pub fn show_after_capture(hidden: &[WebviewWindow]) {
     for window in hidden {
         // Shown again without taking the focus, exactly as before the capture.
-        win::show_no_activate(window, false);
+        win::show_no_activate(window, false, false);
     }
 }
 
@@ -247,7 +247,7 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
         window.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
     }
     // Shown and raised without taking the focus: the game keeps it.
-    win::show_no_activate(&window, false);
+    win::show_no_activate(window, false, true);
 
     state.visible.store(true, Ordering::SeqCst);
     let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;

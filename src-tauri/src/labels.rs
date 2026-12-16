@@ -50,7 +50,7 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<S
     let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
     let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, watch: Some(watch), names });
     // Never activated and transparent to the mouse: the game keeps the focus and every click.
-    win::show_no_activate(&window, true);
+    win::show_no_activate(&window, true, true);
     crate::debug::line("[labels] shown");
     Ok(())
 }

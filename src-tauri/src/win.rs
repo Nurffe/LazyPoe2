@@ -140,7 +140,9 @@ pub fn window_id(window: &WebviewWindow) -> Option<WindowId> {
 /// Shows a window over everything without ever taking the focus (the game keeps it):
 /// `WS_EX_NOACTIVATE` also keeps clicks on the window from activating it. With `click_through`
 /// the mouse goes through the window too (the price labels).
-pub fn show_no_activate(window: &WebviewWindow, click_through: bool) {
+/// Shows without activating (WS_EX_NOACTIVATE: clicks don't activate either, so the game stays in
+/// front and its "mute in background" option doesn't cut the sound). `raise` puts it topmost.
+pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool) {
     let Some(id) = window_id(window) else { return };
     // SAFETY: a live window handle of this app.
     unsafe {
@@ -154,7 +156,9 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool) {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | wanted);
         }
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if raise {
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
     }
 }
 
@@ -167,6 +171,7 @@ pub fn hide_window(window: &WebviewWindow) {
 
 /// Whether a window is shown on screen.
 pub fn is_shown(window: &WebviewWindow) -> bool {
+    // SAFETY: a live window handle of this app; an invalid one just reads false.
     window_id(window).is_some_and(|id| unsafe { IsWindowVisible(HWND(id as _)).as_bool() })
 }
 

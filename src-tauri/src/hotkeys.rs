@@ -369,7 +369,7 @@ pub fn start_mouse_hook(app: AppHandle) {
     });
 }
 
-/// No low-level hooks off Windows yet: nothing to install, no thread to run (Task 3 brings the
+/// No low-level hooks off Windows yet: nothing to install, no thread to run (Task 6 brings the
 /// X11 input side).
 #[cfg(not(windows))]
 pub fn start_mouse_hook(_app: AppHandle) {}

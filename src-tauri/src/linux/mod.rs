@@ -97,7 +97,7 @@ pub fn ui_scale(window: &WebviewWindow) -> f64 {
 }
 
 /// The local date and time: year, month, day, hour, minute, second (for the log).
-/// UTC for now; local time follows with the session lookup in Task 3.
+/// UTC for now; local time follows with the session lookup in Task 7.
 pub fn local_time() -> (i32, u32, u32, u32, u32, u32) {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // Days since 1970-01-01 split into calendar fields, counting months from March.
