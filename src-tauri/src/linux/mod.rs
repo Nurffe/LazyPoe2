@@ -490,12 +490,16 @@ mod linux_tests {
             .check()
             .unwrap();
 
-        // The KDE atom marks the window as a critical notification (KWin layers it above a
-        // focused fullscreen game); its value is the atom of its own name.
+        // The KDE atom marks the window as a critical notification. KWin reads window types
+        // from the VALUES of the standard _NET_WM_WINDOW_TYPE property, so that is where the
+        // atom goes; plain NOTIFICATION follows as a fallback for other window managers.
         x11::set_kde_critical_notification(conn, window);
-        let atom = x11::intern_atom(conn, "_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION").unwrap();
-        let value = x11::get_property_bytes(conn, window, atom).expect("property set");
-        assert_eq!(value, atom.to_le_bytes().to_vec());
+        let crit = x11::intern_atom(conn, "_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION").unwrap();
+        let notif = x11::intern_atom(conn, "_NET_WM_WINDOW_TYPE_NOTIFICATION").unwrap();
+        let property = x11::intern_atom(conn, "_NET_WM_WINDOW_TYPE").unwrap();
+        let bytes = x11::get_property_bytes(conn, window, property).expect("_NET_WM_WINDOW_TYPE set");
+        let values: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+        assert_eq!(values, vec![crit, notif]);
 
         // Focus moves to the named window, so synthetic keys can be aimed at the game.
         // (SetInputFocus answers BadMatch for a window that isn't mapped.)

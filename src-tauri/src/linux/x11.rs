@@ -177,18 +177,28 @@ pub(crate) fn set_transient_for(conn: &Shared, window: u32, parent: Option<u32>)
     }
 }
 
-/// Tells KWin that `window` is a critical notification: KWin keeps those in a layer above even
-/// a focused fullscreen game (a plain keep-above window stays under it there). Other window
-/// managers ignore the unknown atom, so nothing else changes. The value is the atom of its own
-/// name, the convention KWin's platform plugin reads. Interns with creation: the atom does not
-/// exist until someone advertises this type.
+/// Tells KWin that `window` is a critical notification: KWin layers those above even a focused
+/// fullscreen game (a plain keep-above window stays under it there). KWin reads window types
+/// from the VALUES of the standard `_NET_WM_WINDOW_TYPE` property, so the KDE atom goes there,
+/// not into a standalone property of the same name (that one is ignored and left the overlay
+/// under the game). `_NET_WM_WINDOW_TYPE_NOTIFICATION` follows as fallback for window managers
+/// that don't know the KDE atom; they ignore the unknown value, so nothing else changes.
+/// Both atoms intern with creation: on a bare X server neither may exist yet.
 pub(crate) fn set_kde_critical_notification(conn: &Shared, window: u32) {
     use x11rb::protocol::xproto::PropMode;
     use x11rb::wrapper::ConnectionExt as _;
-    let Ok(reply) = conn.0.intern_atom(false, b"_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION") else { return };
-    let Ok(reply) = reply.reply() else { return };
-    let property = reply.atom;
-    if let Ok(cookie) = conn.0.change_property32(PropMode::REPLACE, window, property, AtomEnum::ATOM, &[property]) {
+    let interned = |name: &[u8]| {
+        conn.0.intern_atom(false, name).ok().and_then(|cookie| cookie.reply().ok()).map(|reply| reply.atom)
+    };
+    let (Some(property), Some(crit), Some(notif)) = (
+        interned(b"_NET_WM_WINDOW_TYPE"),
+        interned(b"_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION"),
+        interned(b"_NET_WM_WINDOW_TYPE_NOTIFICATION"),
+    ) else {
+        return;
+    };
+    // KDE atom first: readers pick the first type they support, so the fallback must come last.
+    if let Ok(cookie) = conn.0.change_property32(PropMode::REPLACE, window, property, AtomEnum::ATOM, &[crit, notif]) {
         cookie.ignore_error();
         let _ = conn.0.flush();
     }
