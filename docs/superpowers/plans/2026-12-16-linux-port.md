@@ -415,3 +415,9 @@ Desktop check first. With the game showing an item, Nurffe runs `xwd -id <game w
 - Tasks run in order: each depends on the Task 1 seam, and Tasks 3–7 all edit `linux/mod.rs`. Run one implementer at a time in a single worktree.
 - After each task, a fresh reviewer runs the review gate (Task 0) and checks the task against this plan and the Global Constraints. The reviewer gets the task text, the spec, and `git diff HEAD~1`.
 - Stop at each user checkpoint and wait for Nurffe's report.
+
+## Revisions (as built)
+
+- Task 1: `show_no_activate(window, click_through, raise)` has a `raise` flag. `show_after_capture` passes `raise = false` (the old Windows behaviour); the overlay and labels pass `true`.
+- Ruling: `cargo fmt` is not run on files this work didn't touch (the upstream tree is not fmt-clean). Changed files should be fmt-clean.
+- The plan file lives in the repo; references to `src-tauri/src/linux/mod.rs` mean the Linux `win` module (`crate::win`).
