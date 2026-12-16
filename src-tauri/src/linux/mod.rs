@@ -388,8 +388,10 @@ mod linux_tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while seen.len() < 2 && std::time::Instant::now() < deadline {
             match conn.0.poll_for_event() {
-                Ok(Some(x11rb::protocol::Event::KeyPress(event))) => seen.push((2, event.detail)),
-                Ok(Some(x11rb::protocol::Event::KeyRelease(event))) => seen.push((3, event.detail)),
+                Ok(Some(x11rb::protocol::Event::KeyPress(event))) if event.detail == 54 => seen.push((2, event.detail)),
+                Ok(Some(x11rb::protocol::Event::KeyRelease(event))) if event.detail == 54 => {
+                    seen.push((3, event.detail))
+                }
                 Ok(Some(_)) => {}
                 Ok(None) => std::thread::sleep(std::time::Duration::from_millis(10)),
                 Err(err) => panic!("key event poll failed: {err}"),

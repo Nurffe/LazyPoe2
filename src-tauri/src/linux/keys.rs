@@ -2,7 +2,6 @@
 //! each one maps to an X keycode here; "is it held" is read from the server's key map, and
 //! presses are faked through XTEST so they reach the focused window exactly like real typing.
 
-use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, KeyButMask};
 use x11rb::protocol::xtest;
 
