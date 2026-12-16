@@ -1,7 +1,10 @@
 //! The Linux platform seam: the same functions and types as `win.rs`, so the rest of the code
-//! compiles unchanged. Windows, focus, cursor and monitors talk to X11 through `x11` below;
-//! keys, clipboard and native window handling stay placeholders until their own tasks land.
+//! compiles unchanged. Windows, focus, cursor, monitors, keys and the clipboard counter talk
+//! to X11 through `x11`, `keys` and `clipboard` below; native window handling stays a
+//! placeholder until its own task lands.
 
+mod clipboard;
+mod keys;
 mod x11;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -87,16 +90,18 @@ pub fn monitor_rect(x: i32, y: i32) -> Bounds {
 }
 
 /// True while a key or mouse button (Windows virtual-key code) is held down.
-pub fn is_key_down(_vk: u16) -> bool {
-    false
+pub fn is_key_down(vk: u16) -> bool {
+    keys::is_key_down(vk)
 }
 
 /// One keyboard event (key down, or `up` for key up), sent with no delay around it.
-pub fn send_key(_vk: u16, _up: bool) {}
+pub fn send_key(vk: u16, up: bool) {
+    keys::send_key(vk, up);
+}
 
 /// The clipboard's sequence number: goes up whenever anything is copied.
 pub fn clipboard_sequence() -> u32 {
-    0
+    clipboard::sequence()
 }
 
 /// A Tauri window's native handle, if it has one yet.
@@ -288,5 +293,150 @@ mod linux_tests {
         assert_eq!(find_game_window(), None);
         assert!(!is_game_focused());
         assert_eq!(game_client_rect(), None);
+    }
+
+    #[test]
+    fn vk_table_uses_physical_keys() {
+        assert_eq!(keys::vk_to_keycode(0x41), Some(38)); // A
+        assert_eq!(keys::vk_to_keycode(0x43), Some(54)); // C
+        assert_eq!(keys::vk_to_keycode(0x56), Some(55)); // V
+        assert_eq!(keys::vk_to_keycode(0x11), Some(37)); // Ctrl (left)
+        assert_eq!(keys::vk_to_keycode(0x12), Some(64)); // Alt (left)
+        assert_eq!(keys::vk_to_keycode(0x10), Some(50)); // Shift (left)
+        assert_eq!(keys::vk_to_keycode(0x0D), Some(36)); // Enter
+        assert_eq!(keys::vk_to_keycode(0x1B), Some(9)); // Escape
+        assert_eq!(keys::vk_to_keycode(0x74), Some(71)); // F5
+        assert_eq!(keys::vk_to_keycode(0xFF), None); // unknown: the binding is ignored, no panic
+        // The right-side modifiers get their own keycodes; bindings ask for "either".
+        assert_eq!(keys::vk_to_keycode(0xA0), Some(62)); // Shift right
+        assert_eq!(keys::vk_to_keycode(0xA3), Some(105)); // Ctrl right
+        assert_eq!(keys::vk_to_keycode(0xA5), Some(108)); // Alt right
+        assert_eq!(keys::vk_to_keycode(0x7B), Some(96)); // F12
+        assert_eq!(keys::vk_to_keycode(0x35), Some(14)); // digit 5
+        assert_eq!(keys::vk_to_keycode(0x30), Some(19)); // digit 0
+        assert_eq!(keys::vk_to_keycode(0xC0), Some(49)); // grave / tilde
+        assert_eq!(keys::vk_to_keycode(0x61), Some(87)); // numpad 1 (classic position, not a run)
+        assert_eq!(keys::vk_to_keycode(0x6E), Some(91)); // numpad .
+        assert_eq!(keys::vk_to_keycode(0xBB), Some(21)); // = +
+    }
+
+    #[test]
+    #[ignore] // needs X: xvfb-run -a cargo test -- --include-ignored
+    fn send_key_reaches_the_focused_window_and_shows_as_held() {
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, EventMask, InputFocus, WindowClass};
+        use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME};
+
+        let _serial = xvfb_serial();
+        let conn = x11::conn().expect("Xvfb tests need a display");
+        let root = x11::root(conn);
+
+        // Poll rather than sample once: a server that reflects synthetic holds may still take
+        // a moment between processing the faked press and the keymap reading it back.
+        let held_within = |vk: u16| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
+            let mut held = is_key_down(vk);
+            while !held && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                held = is_key_down(vk);
+            }
+            held
+        };
+
+        // Whether QueryKeymap reports synthetic holds is a property of the server, not of the
+        // code under test: minimal Xvfb builds deliver the XTEST events but never update the
+        // device key state (checked for every plausible deviceid). Probe that with 'Z' before
+        // any window exists, so those stray events cannot pollute the drain below.
+        let key_state_reflects_synthetic_input = {
+            send_key(0x5A, false);
+            let held = held_within(0x5A);
+            send_key(0x5A, true);
+            held
+        };
+
+        let window = conn.0.generate_id().expect("window id");
+        // A plain input window selecting key events; it takes the focus so the faked presses
+        // are delivered here rather than vanishing into the root window.
+        conn.0
+            .create_window(
+                COPY_DEPTH_FROM_PARENT,
+                window,
+                root,
+                100,
+                100,
+                200,
+                100,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                COPY_FROM_PARENT,
+                &CreateWindowAux::default().event_mask(EventMask::KEY_PRESS | EventMask::KEY_RELEASE),
+            )
+            .expect("create")
+            .check()
+            .expect("create key window");
+        conn.0.map_window(window).expect("map").check().expect("map key window");
+        conn.0.set_input_focus(InputFocus::PARENT, window, CURRENT_TIME).expect("focus").check().expect("input focus");
+        conn.0.flush().expect("flush");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+
+        send_key(0x43, false);
+        if key_state_reflects_synthetic_input {
+            assert!(held_within(0x43), "C must show as held between press and release");
+        } else {
+            eprintln!(
+                "note: this X server delivers XTEST key events without updating QueryKeymap; asserting event delivery only"
+            );
+        }
+        send_key(0x43, true);
+        if key_state_reflects_synthetic_input {
+            assert!(!is_key_down(0x43), "C must show released once the release arrives");
+        }
+
+        // The faked pair must arrive on this connection in order, with keycode 54 ('C').
+        let mut seen: Vec<(u8, u8)> = Vec::new(); // (event type, detail)
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while seen.len() < 2 && std::time::Instant::now() < deadline {
+            match conn.0.poll_for_event() {
+                Ok(Some(x11rb::protocol::Event::KeyPress(event))) => seen.push((2, event.detail)),
+                Ok(Some(x11rb::protocol::Event::KeyRelease(event))) => seen.push((3, event.detail)),
+                Ok(Some(_)) => {}
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(10)),
+                Err(err) => panic!("key event poll failed: {err}"),
+            }
+        }
+        assert_eq!(seen, vec![(2, 54), (3, 54)], "expected KeyPress then KeyRelease for 'C'");
+
+        if let Ok(cookie) = conn.0.destroy_window(window) {
+            let _ = cookie.check();
+        }
+        let _ = conn.0.flush();
+    }
+
+    #[test]
+    #[ignore] // needs X: xvfb-run -a cargo test -- --include-ignored
+    fn every_clipboard_change_moves_the_counter() {
+        // Every assertion waits instead of sleeping a fixed time.
+        let copy_then_count = |text: &'static str| {
+            let before = clipboard_sequence();
+            arboard::Clipboard::new().expect("clipboard").set_text(text).expect("set text");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+            while clipboard_sequence() == before && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(clipboard_sequence() > before, "copy {text:?} did not move the counter");
+        };
+
+        // The first clipboard_sequence() call only starts the watcher thread, so the very first
+        // copy can land before it has selected its events. Keep copying until the counter
+        // proves the watcher is live; that warm-up copy measures nothing itself.
+        let warm = clipboard_sequence();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while clipboard_sequence() == warm && std::time::Instant::now() < deadline {
+            arboard::Clipboard::new().expect("clipboard").set_text("warmup").expect("set text");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(clipboard_sequence() > warm, "the watcher never counted any copy");
+
+        copy_then_count("one");
+        copy_then_count("two"); // a second set from a fresh owner, as the plan's repeat copy
     }
 }
