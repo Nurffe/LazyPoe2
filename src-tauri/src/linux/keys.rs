@@ -11,6 +11,10 @@ use crate::keys::{CONTROL, LBUTTON, MENU, RBUTTON, SHIFT};
 /// only left and right because nothing else on any platform needs the middle one.
 const MBUTTON: u16 = 0x04;
 
+/// Physical keycode pairs whose two sides fold into one modifier VK (Ctrl, Shift, Alt; see
+/// vk_to_keycode). Releasing a folded modifier releases both sides, so neither sticks.
+const MODIFIER_SIDES: [(u8, u8); 3] = [(37, 105), (50, 62), (64, 108)];
+
 /// Core event codes carried by an XTEST FakeInput request: 2 is KeyPress, 3 is KeyRelease.
 const FAKE_KEY_PRESS: u8 = 2;
 const FAKE_KEY_RELEASE: u8 = 3;
@@ -178,13 +182,27 @@ pub(crate) fn send_key(vk: u16, up: bool) {
     };
     let Some(shared) = super::x11::conn() else { return };
     let event_type = if up { FAKE_KEY_RELEASE } else { FAKE_KEY_PRESS };
-    // Root window and zeroed root coordinates because the request only names the device-level
-    // target; the server routes the event to the focus window itself. Errors go unlogged: a
-    // dead connection already makes every other platform function fall back to its nothing value.
-    if let Ok(cookie) =
-        xtest::fake_input(&shared.0, event_type, keycode, x11rb::CURRENT_TIME, super::x11::root(shared), 0, 0, 0)
-    {
-        let _ = cookie.check();
+    fake_event(shared, event_type, keycode);
+    // Modifiers fold both physical sides into one VK, so releasing "Alt" would otherwise leave
+    // the other side's key held in the server's key map forever (and in is_key_down). Release
+    // both sides together; presses stay single, releases are what un-stick.
+    if up {
+        for &(_, other) in MODIFIER_SIDES.iter().filter(|&&(left, _)| left == keycode) {
+            fake_event(shared, FAKE_KEY_RELEASE, other);
+        }
+    }
+}
+
+/// Injects one core key event. The root window and zeroed coordinates only name the
+/// device-level target; the server routes the event to the focus window. A rejection used to
+/// pass unnoticed while debugging keys that never arrived, so it is recorded now.
+fn fake_event(shared: &super::x11::Shared, event_type: u8, keycode: u8) {
+    let sent = xtest::fake_input(&shared.0, event_type, keycode, x11rb::CURRENT_TIME, super::x11::root(shared), 0, 0, 0)
+        .map_err(|e| e.to_string())
+        .and_then(|cookie| cookie.check().map_err(|e| e.to_string()));
+    if let Err(e) = sent {
+        let kind = if event_type == FAKE_KEY_PRESS { "press" } else { "release" };
+        crate::debug::line(format!("[keys] XTEST rejected a {kind} of keycode {keycode}: {e}"));
     }
 }
 

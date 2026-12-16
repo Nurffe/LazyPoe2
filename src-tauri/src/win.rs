@@ -132,6 +132,13 @@ pub fn clipboard_sequence() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
 }
 
+/// Gives the keyboard focus to the game window before keys are synthesized. On Windows the game
+/// already holds the real focus whenever `is_game_focused` says so, so there is nothing to move;
+/// the Linux seam uses this because X focus can lag behind the compositor's.
+pub fn focus_game_window() -> Result<(), String> {
+    Ok(())
+}
+
 /// A Tauri window's native handle, if it has one yet.
 pub fn window_id(window: &WebviewWindow) -> Option<WindowId> {
     window.hwnd().ok().map(|h| h.0 as isize)

@@ -177,6 +177,35 @@ pub(crate) fn set_transient_for(conn: &Shared, window: u32, parent: Option<u32>)
     }
 }
 
+/// Tells KWin that `window` is a critical notification: KWin keeps those in a layer above even
+/// a focused fullscreen game (a plain keep-above window stays under it there). Other window
+/// managers ignore the unknown atom, so nothing else changes. The value is the atom of its own
+/// name, the convention KWin's platform plugin reads. Interns with creation: the atom does not
+/// exist until someone advertises this type.
+pub(crate) fn set_kde_critical_notification(conn: &Shared, window: u32) {
+    use x11rb::protocol::xproto::PropMode;
+    use x11rb::wrapper::ConnectionExt as _;
+    let Ok(reply) = conn.0.intern_atom(false, b"_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION") else { return };
+    let Ok(reply) = reply.reply() else { return };
+    let property = reply.atom;
+    if let Ok(cookie) = conn.0.change_property32(PropMode::REPLACE, window, property, AtomEnum::ATOM, &[property]) {
+        cookie.ignore_error();
+        let _ = conn.0.flush();
+    }
+}
+
+/// Gives X keyboard focus to `window`, so synthetic key events land there even when X focus
+/// lags behind the window the compositor shows as active. The error carries a description for
+/// the debug log.
+pub(crate) fn set_input_focus(conn: &Shared, window: u32) -> Result<(), String> {
+    use x11rb::protocol::xproto::InputFocus;
+    conn.0
+        .set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)
+        .map_err(|e| e.to_string())?
+        .check()
+        .map_err(|e| e.to_string())
+}
+
 /// The window the WM reports as active (`_NET_ACTIVE_WINDOW`), or `None` when it reports none.
 pub(crate) fn active_window(conn: &Shared) -> Option<u32> {
     let atoms = net_atoms(conn)?;

@@ -127,17 +127,29 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
     let app = window.app_handle().clone();
     let _ = app.run_on_main_thread(move || {
         let Ok(gtk_window) = window.gtk_window() else { return };
-        // A transient of the game, set before the window is mapped: KWin then stacks it right
-        // above the game, even when the game is fullscreen and focused (keep-above alone stays
-        // under it there). Read again at each show: the game may have restarted.
-        if let (Some(conn), Some(id)) = (x11::conn(), window_id(&window)) {
-            let game = find_game_window().map(|g| g as u32);
-            x11::set_transient_for(conn, id as u32, game);
-            crate::debug::line(format!(
-                "[overlay] {} stacked as a transient of {}",
-                window.label(),
-                game.map_or("nothing (no game window)".to_string(), |g| format!("the game ({g:#x})"))
-            ));
+        // Stack the window above the game, before the first map and again at every re-show
+        // (the game may have restarted):
+        // 1. Critical-notification type: KWin keeps those in a layer above even a focused
+        //    fullscreen game; keep-above alone stays under it there.
+        // 2. Transient of the game: KWin then also holds it above its parent, whatever layer
+        //    the parent ends up in.
+        match (x11::conn(), window_id(&window)) {
+            (Some(conn), Some(id)) => {
+                let game = find_game_window().map(|g| g as u32);
+                x11::set_kde_critical_notification(conn, id as u32);
+                x11::set_transient_for(conn, id as u32, game);
+                crate::debug::line(format!(
+                    "[overlay] {} stacked above the game (critical notification, transient of {})",
+                    window.label(),
+                    game.map_or("nothing (no game window)".to_string(), |g| format!("{g:#x}"))
+                ));
+            }
+            (None, _) => {
+                crate::debug::line(format!("[overlay] {}: no X connection, cannot stack above the game", window.label()))
+            }
+            (_, None) => {
+                crate::debug::line(format!("[overlay] {}: no X window id yet, cannot stack above the game", window.label()))
+            }
         }
         // Never takes focus, unlike Tauri's own show(): the game keeps it.
         let win = gtk_window.upcast_ref::<gtk::Window>();
@@ -148,6 +160,24 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
             let _ = window.set_ignore_cursor_events(true);
         }
         gtk_window.upcast_ref::<gtk::Widget>().show();
+        // Where did it really land? KWin places special window types at its own spot when the
+        // client asked for none, so log the mapped geometry instead of trusting the request.
+        let watcher = window.clone();
+        let _ = gtk::glib::timeout_add_once(std::time::Duration::from_millis(400), move || {
+            if let (Some(conn), Some(id)) = (x11::conn(), window_id(&watcher)) {
+                match x11::window_geometry(conn, id as u32) {
+                    Some(g) => crate::debug::line(format!(
+                        "[overlay] {} mapped at {},{} {}x{}",
+                        watcher.label(),
+                        g.x,
+                        g.y,
+                        g.width,
+                        g.height
+                    )),
+                    None => crate::debug::line(format!("[overlay] {} has no geometry 400 ms after showing", watcher.label())),
+                }
+            }
+        });
     });
 }
 
@@ -163,6 +193,21 @@ pub fn hide_window(window: &WebviewWindow) {
             gtk_window.upcast_ref::<gtk::Widget>().hide();
         }
     });
+}
+
+/// Gives the X keyboard focus to the game window. Synthetic keys go to whichever window holds
+/// the X focus, which can lag behind the window the compositor shows as active: without this
+/// the game's Ctrl+C may never arrive. Returns why it could not when it could not.
+pub fn focus_game_window() -> Result<(), String> {
+    let (Some(conn), Some(game)) = (x11::conn(), find_game_window()) else {
+        return Err("no game window".to_string());
+    };
+    let game = game as u32;
+    x11::set_input_focus(conn, game)?;
+    match x11::input_focus(conn) {
+        Some(focus) if focus == game => Ok(()),
+        other => Err(format!("X focus stayed elsewhere ({other:?})")),
+    }
 }
 
 /// Whether a window is shown on screen.
@@ -408,6 +453,50 @@ mod linux_tests {
             if let Ok(cookie) = conn.0.destroy_window(window) {
                 let _ = cookie.check();
             }
+        }
+        let _ = conn.0.flush();
+    }
+
+    #[test]
+    #[ignore] // needs X: xvfb-run -a cargo test -- --include-ignored
+    fn overlay_gets_the_critical_notification_type_and_can_take_focus() {
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
+        let _serial = xvfb_serial();
+        let conn = x11::conn().unwrap();
+        let window = conn.0.generate_id().unwrap();
+        conn.0
+            .create_window(
+                0,
+                window,
+                x11::root(conn),
+                0,
+                0,
+                10,
+                10,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                0,
+                &CreateWindowAux::default(),
+            )
+            .unwrap()
+            .check()
+            .unwrap();
+
+        // The KDE atom marks the window as a critical notification (KWin layers it above a
+        // focused fullscreen game); its value is the atom of its own name.
+        x11::set_kde_critical_notification(conn, window);
+        let atom = x11::intern_atom(conn, "_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION").unwrap();
+        let value = x11::get_property_bytes(conn, window, atom).expect("property set");
+        assert_eq!(value, atom.to_le_bytes().to_vec());
+
+        // Focus moves to the named window, so synthetic keys can be aimed at the game.
+        // (SetInputFocus answers BadMatch for a window that isn't mapped.)
+        conn.0.map_window(window).unwrap().check().unwrap();
+        x11::set_input_focus(conn, window).unwrap();
+        assert_eq!(x11::input_focus(conn), Some(window));
+
+        if let Ok(cookie) = conn.0.destroy_window(window) {
+            let _ = cookie.check();
         }
         let _ = conn.0.flush();
     }

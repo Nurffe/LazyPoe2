@@ -37,6 +37,12 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
 
     crate::hotkeys::forget_released_keys();
     release_held(shortcut_keys);
+    // Synthetic keys go to whichever window holds the *X* keyboard focus, which can lag behind
+    // the compositor: hand the focus to the game so the Ctrl+C cannot land somewhere else.
+    match win::focus_game_window() {
+        Ok(()) => crate::debug::line("[copy] keyboard focus moved to the game"),
+        Err(e) => crate::debug::line(format!("[copy] keyboard focus NOT moved to the game ({e})")),
+    }
     send_copy();
 
     let started = Instant::now();

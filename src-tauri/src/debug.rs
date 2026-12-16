@@ -25,6 +25,9 @@ const MAX_SIZE: u64 = 4 * 1024 * 1024;
 static ON: AtomicBool = AtomicBool::new(false);
 /// Bumped at each start, so an old auto-stop timer doesn't stop a newer recording.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+/// The identity header goes into each recording once, so an old binary can be told from a new
+/// one without asking (the version alone does not change between working-tree rebuilds).
+static HEADER_WRITTEN: AtomicBool = AtomicBool::new(false);
 static STARTED: Mutex<Option<Instant>> = Mutex::new(None);
 static WRITE: Mutex<()> = Mutex::new(());
 
@@ -60,6 +63,14 @@ pub fn line(message: impl AsRef<str>) {
     }
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
         let ms = elapsed.as_millis();
+        if !HEADER_WRITTEN.swap(true, Ordering::Relaxed) {
+            let _ = writeln!(
+                file,
+                "=== LazyPoe2 {} ({}) diagnostic build 2026-12-16b ===",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS
+            );
+        }
         let _ = writeln!(file, "[{:>4}.{:03}] {}", ms / 1000, ms % 1000, anonymize(message.as_ref()));
     }
 }
@@ -90,6 +101,7 @@ fn set(app: &AppHandle, recording: bool, reason: &str) {
         let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(path) = path() {
             let _ = fs::write(&path, ""); // A new recording starts from an empty report.
+            HEADER_WRITTEN.store(false, Ordering::Relaxed); // …and gets its identity header again.
         }
         *STARTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         ON.store(true, Ordering::Relaxed);
