@@ -66,7 +66,7 @@ pub fn line(message: impl AsRef<str>) {
         if !HEADER_WRITTEN.swap(true, Ordering::Relaxed) {
             let _ = writeln!(
                 file,
-                "=== LazyPoe2 {} ({}) diagnostic build 2026-12-16c ===",
+                "=== LazyPoe2 {} ({}) diagnostic build 2026-12-16d ===",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS
             );

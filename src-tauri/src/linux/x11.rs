@@ -98,6 +98,25 @@ pub(crate) fn intern_atom(conn: &Shared, name: &str) -> Option<u32> {
     conn.0.intern_atom(true, name.as_bytes()).ok()?.reply().ok().map(|r| r.atom)
 }
 
+/// Decodes an ATOM-typed property into atom ids; empty when missing or unreadable.
+pub(crate) fn property_atoms(conn: &Shared, window: u32, property: u32) -> Vec<u32> {
+    get_property_bytes(conn, window, property)
+        .map(|bytes| bytes.as_chunks::<4>().0.iter().map(|chunk| u32::from_le_bytes(*chunk)).collect())
+        .unwrap_or_default()
+}
+
+/// Resolves atom ids to their names for the debug log; unresolvable ones stay hex.
+pub(crate) fn atom_names(conn: &Shared, atoms: &[u32]) -> Vec<String> {
+    atoms
+        .iter()
+        .map(|atom| {
+            conn.0.get_atom_name(*atom).ok().and_then(|cookie| cookie.reply().ok())
+                .map(|reply| String::from_utf8_lossy(&reply.name).into_owned())
+                .unwrap_or_else(|| format!("{atom:#x}"))
+        })
+        .collect()
+}
+
 /// The `_NET` atoms used below, interned once per connection (atoms are stable for its life).
 struct NetAtoms {
     client_list: u32,
@@ -168,6 +187,9 @@ pub(crate) fn set_transient_for(conn: &Shared, window: u32, parent: Option<u32>)
     let property = u32::from(AtomEnum::WM_TRANSIENT_FOR);
     let sent = match parent {
         Some(parent) => {
+            // Delete first: KWin only re-runs its stacking logic when the transient really
+            // changes, and re-setting the same game window would look like no change at all.
+            let _ = conn.0.delete_property(window, property).map(|c| c.ignore_error());
             conn.0.change_property32(PropMode::REPLACE, window, property, AtomEnum::WINDOW, &[parent]).map(|c| c.ignore_error())
         }
         None => conn.0.delete_property(window, property).map(|c| c.ignore_error()),

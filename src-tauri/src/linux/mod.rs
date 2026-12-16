@@ -128,12 +128,27 @@ fn stack_above_game(window: &WebviewWindow) -> bool {
     let game = find_game_window().map(|g| g as u32);
     x11::set_kde_critical_notification(conn, id as u32);
     x11::set_transient_for(conn, id as u32, game);
+    log_hint_state(conn, window.label(), id as u32, "after writing the hints");
+    if let Some(game) = game {
+        log_hint_state(conn, &format!("game {game:#x}"), game, "its own hints");
+    }
     crate::debug::line(format!(
         "[overlay] {} stacked above the game (critical notification, transient of {})",
         window.label(),
         game.map_or("nothing (no game window)".to_string(), |g| format!("{g:#x}"))
     ));
     true
+}
+
+/// What the server actually holds for `_NET_WM_WINDOW_TYPE` and `_NET_WM_STATE`: proves the
+/// hint writes stuck (or that something rewrote them) and shows the game's own claims --
+/// FULLSCREEN there would put it in KWin's active layer, above plain keep-above windows.
+fn log_hint_state(conn: &x11::Shared, label: &str, window: u32, when: &str) {
+    let Some(wm_type) = x11::intern_atom(conn, "_NET_WM_WINDOW_TYPE") else { return };
+    let Some(wm_state) = x11::intern_atom(conn, "_NET_WM_STATE") else { return };
+    let types = x11::atom_names(conn, &x11::property_atoms(conn, window, wm_type));
+    let states = x11::atom_names(conn, &x11::property_atoms(conn, window, wm_state));
+    crate::debug::line(format!("[overlay] {label} {when}: window-type {types:?}, state {states:?}"));
 }
 
 /// Shows a window over everything without ever taking the focus; with `click_through` the
@@ -148,6 +163,9 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
     let app = window.app_handle().clone();
     let _ = app.run_on_main_thread(move || {
         let Ok(gtk_window) = window.gtk_window() else { return };
+        // Give the window its X identity now: KWin decides a window's layer when it maps it,
+        // and hints written after the first map are ignored. Realizing shows nothing yet.
+        gtk_window.upcast_ref::<gtk::Widget>().realize();
         // Stack the window above the game, before the first map and again at every re-show
         // (the game may have restarted).
         if !stack_above_game(&window) {
@@ -173,6 +191,7 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
         let watcher = window.clone();
         let _ = gtk::glib::timeout_add_once(std::time::Duration::from_millis(400), move || {
             if let (Some(conn), Some(id)) = (x11::conn(), window_id(&watcher)) {
+                log_hint_state(conn, watcher.label(), id as u32, "400 ms after showing");
                 match x11::window_geometry(conn, id as u32) {
                     Some(g) => crate::debug::line(format!(
                         "[overlay] {} mapped at {},{} {}x{}",
@@ -497,9 +516,10 @@ mod linux_tests {
         let crit = x11::intern_atom(conn, "_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION").unwrap();
         let notif = x11::intern_atom(conn, "_NET_WM_WINDOW_TYPE_NOTIFICATION").unwrap();
         let property = x11::intern_atom(conn, "_NET_WM_WINDOW_TYPE").unwrap();
-        let bytes = x11::get_property_bytes(conn, window, property).expect("_NET_WM_WINDOW_TYPE set");
-        let values: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
-        assert_eq!(values, vec![crit, notif]);
+        assert_eq!(x11::property_atoms(conn, window, property), vec![crit, notif]);
+        let names = x11::atom_names(conn, &[crit, notif]);
+        assert_eq!(names[0], "_KDE_NET_WM_WINDOW_TYPE_CRITICAL_NOTIFICATION");
+        assert_eq!(names[1], "_NET_WM_WINDOW_TYPE_NOTIFICATION");
 
         // Focus moves to the named window, so synthetic keys can be aimed at the game.
         // (SetInputFocus answers BadMatch for a window that isn't mapped.)
