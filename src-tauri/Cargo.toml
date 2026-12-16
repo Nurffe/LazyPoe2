@@ -41,6 +41,9 @@ windows-future = "0.101.0"
 [target.'cfg(not(windows))'.dependencies]
 x11rb = { version = "0.13", features = ["xtest", "xfixes", "xinput", "randr"] }
 libc = "0.2"
+# Already in Cargo.lock via tauri: the Xlib window id and the ApplicationWindow handle.
+raw-window-handle = "0.6"
+gtk = "0.19"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

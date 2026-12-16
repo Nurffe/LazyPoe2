@@ -105,20 +105,57 @@ pub fn clipboard_sequence() -> u32 {
 }
 
 /// A Tauri window's native handle, if it has one yet.
-pub fn window_id(_window: &WebviewWindow) -> Option<WindowId> {
-    None
+pub fn window_id(window: &WebviewWindow) -> Option<WindowId> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(handle) => Some(handle.window as WindowId),
+        // GDK_BACKEND=x11 (main.rs) keeps us on Xlib; any other backend simply has no X id yet.
+        _ => None,
+    }
 }
 
 /// Shows a window over everything without ever taking the focus; with `click_through` the
-/// mouse goes through the window too.
-pub fn show_no_activate(_window: &WebviewWindow, _click_through: bool, _raise: bool) {}
+/// mouse goes through the window too. GTK only accepts these calls on the main thread, and the
+/// overlay hides from its own cursor-watcher thread, so every call hops there.
+pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool) {
+    use gtk::glib::object::Cast as _;
+    use gtk::prelude::WidgetExt as _;
+    use gtk::prelude::GtkWindowExt as _;
+    use tauri::Manager as _;
+    let window = window.clone();
+    let app = window.app_handle().clone();
+    let _ = app.run_on_main_thread(move || {
+        let Ok(gtk_window) = window.gtk_window() else { return };
+        // Never takes focus, unlike Tauri's own show(): the game keeps it.
+        let win = gtk_window.upcast_ref::<gtk::Window>();
+        win.set_accept_focus(false);
+        win.set_keep_above(raise);
+        if click_through {
+            // The labels must let every click reach the game underneath.
+            let _ = window.set_ignore_cursor_events(true);
+        }
+        gtk_window.upcast_ref::<gtk::Widget>().show();
+    });
+}
 
-/// Hides a window.
-pub fn hide_window(_window: &WebviewWindow) {}
+/// Hides a window (dispatched like [`show_no_activate`]: cursor and hotkey threads call this).
+pub fn hide_window(window: &WebviewWindow) {
+    use gtk::glib::object::Cast as _;
+    use gtk::prelude::WidgetExt as _;
+    use tauri::Manager as _;
+    let window = window.clone();
+    let app = window.app_handle().clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Ok(gtk_window) = window.gtk_window() {
+            gtk_window.upcast_ref::<gtk::Widget>().hide();
+        }
+    });
+}
 
 /// Whether a window is shown on screen.
-pub fn is_shown(_window: &WebviewWindow) -> bool {
-    false
+pub fn is_shown(window: &WebviewWindow) -> bool {
+    // Through Tauri's dispatcher, so it is safe from any thread and needs no GTK call.
+    window.is_visible().unwrap_or(false)
 }
 
 /// The display scale of a window's monitor (physical pixels per logical pixel).
