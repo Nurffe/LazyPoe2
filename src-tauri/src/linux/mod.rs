@@ -9,7 +9,6 @@ mod keys;
 mod scale;
 mod x11;
 
-use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::WebviewWindow;
 
 /// A window's native handle, as an integer (comparable, and Send).
@@ -183,27 +182,37 @@ pub fn watch_real_key_releases(on_release: fn(u16)) {
 }
 
 /// The local date and time: year, month, day, hour, minute, second (for the log).
-/// UTC for now; local time follows with the session lookup in Task 7.
 pub fn local_time() -> (i32, u32, u32, u32, u32, u32) {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    // Days since 1970-01-01 split into calendar fields, counting months from March.
-    let days = (secs / 86_400) as i64;
-    let (hour, min, sec) = ((secs % 86_400 / 3600) as u32, (secs % 3600 / 60) as u32, (secs % 60) as u32);
-    let z = days + 719_468; // 719468 = days from 0000-03-01 to 1970-01-01
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let year = (yoe + era * 400 + if month <= 2 { 1 } else { 0 }) as i32;
-    (year, month, day, hour, min, sec)
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: `now` is a valid time_t and `tm` a zeroed struct for localtime_r to fill.
+    unsafe { libc::localtime_r(&now, &mut tm) };
+    (tm.tm_year + 1900, tm.tm_mon as u32 + 1, tm.tm_mday as u32, tm.tm_hour as u32, tm.tm_min as u32, tm.tm_sec as u32)
+}
+
+/// Formats the "System:" line from the raw /etc/os-release content and environment values, so
+/// the tests can exercise parsing without touching the host. Example:
+/// "CachyOS Linux, wayland session, X11 via :0".
+fn system_name_from(os_release: &str, session: Option<&str>, display: Option<&str>) -> String {
+    let pretty = os_release
+        .lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+        .map(str::trim)
+        .map(|v| v.trim_matches('"'))
+        .filter(|v| !v.is_empty())
+        .unwrap_or("Linux");
+    let session = session.filter(|s| !s.is_empty()).unwrap_or("unknown");
+    let display = display.filter(|d| !d.is_empty()).unwrap_or("no display");
+    format!("{pretty}, {session} session, X11 via {display}")
 }
 
 /// The "System:" line of the diagnostic report.
 pub fn system_name() -> String {
-    "Linux".into()
+    system_name_from(
+        &std::fs::read_to_string("/etc/os-release").unwrap_or_default(),
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var("DISPLAY").ok().as_deref(),
+    )
 }
 
 // Named `linux_tests`, not `tests`: this file compiles as module `win`, and the plan verifies
@@ -212,6 +221,27 @@ pub fn system_name() -> String {
 mod linux_tests {
     use super::*;
     use x11rb::connection::Connection as _;
+
+    #[test]
+    fn local_time_is_sane() {
+        let (y, mo, d, h, mi, s) = local_time();
+        assert!(y >= 2026 && (1..=12).contains(&mo) && (1..=31).contains(&d) && h < 24 && mi < 60 && s < 61);
+    }
+
+    #[test]
+    fn system_name_reads_distribution_and_session() {
+        let os_release = "NAME=CachyOS\nPRETTY_NAME=\"CachyOS Linux\"\n";
+        assert_eq!(
+            system_name_from(os_release, Some("wayland"), Some(":0")),
+            "CachyOS Linux, wayland session, X11 via :0"
+        );
+        // Missing PRETTY_NAME, unset env, empty env: every part falls back to its plain text.
+        assert_eq!(system_name_from("", None, None), "Linux, unknown session, X11 via no display");
+        assert_eq!(
+            system_name_from("PRETTY_NAME=\n", Some(""), Some("")),
+            "Linux, unknown session, X11 via no display"
+        );
+    }
 
     #[test]
     fn pick_monitor_cases() {

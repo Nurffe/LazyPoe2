@@ -6,14 +6,16 @@
 //!   or the diagnostic info.
 //! - Sent only to www.pathofexile.com.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 #[cfg(windows)]
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 #[cfg(windows)]
-use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
+use windows::Win32::Security::Cryptography::{
+    CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
+};
 
 /// Loaded once, kept in memory while the app runs.
 static SESSION: Mutex<Option<Option<String>>> = Mutex::new(None);
@@ -40,10 +42,27 @@ fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     }
 }
 
-/// Off Windows the session file is kept as it is until Task 7 decides how Linux stores it.
+/// Off Windows the session file is kept as it is: its mode keeps it private instead of DPAPI.
 #[cfg(not(windows))]
 fn protect(data: &[u8], _encrypt: bool) -> Option<Vec<u8>> {
     Some(data.to_vec())
+}
+
+/// Writes the session file so only this user can read it: DPAPI covers that on Windows, where a
+/// plain write stays; on Linux the file mode does the job.
+#[cfg(windows)]
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
+#[cfg(not(windows))]
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+    // The open mode is masked by umask and an existing file keeps its old mode: set it once more.
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.write_all(bytes)
 }
 
 /// The POESESSID, if the user gave one.
@@ -65,7 +84,7 @@ pub(crate) fn store(app: &AppHandle, value: Option<String>) -> Result<(), String
             if let Some(dir) = file.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            std::fs::write(&file, encrypted).map_err(|e| e.to_string())?;
+            write_private(&file, &encrypted).map_err(|e| e.to_string())?;
         }
         None => {
             let _ = std::fs::remove_file(&file);
@@ -97,6 +116,32 @@ pub async fn trade_login_set(app: AppHandle, id: String) -> Result<Option<String
 pub fn trade_login_clear(app: AppHandle) -> Result<(), String> {
     crate::debug::line("[trade] login removed");
     store(&app, None)
+}
+
+/// Mode check on Unix: after write_private the file must be readable only by its owner.
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::write_private;
+
+    #[test]
+    fn trade_login_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!(
+            "lazy-poe2-trade-login-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("private.bin");
+        write_private(&path, b"abc").expect("write");
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read(&path).unwrap(), b"abc");
+        // A file created earlier with a looser mode gets tightened on the next write.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_private(&path, b"abc").expect("rewrite");
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(all(test, windows))]
