@@ -40,7 +40,7 @@
 
 No code changes. Gives every later task the same build and test commands.
 
-- [ ] **Step 1: Install build dependencies in the sandbox**
+- [x] **Step 1: Install build dependencies in the sandbox**
 
 ```bash
 sudo apt-get update && sudo apt-get install -y build-essential curl wget file pkg-config \
@@ -51,13 +51,13 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 cd /home/nurffe/git/pi-git/LazyPoe2 && npm ci
 ```
 
-- [ ] **Step 2: Record the baseline**
+- [x] **Step 2: Record the baseline**
 
 Run: `npm test` → all pass.
 Run: `cd src-tauri && cargo check --target x86_64-pc-windows-gnu` → passes. If it can't (a C build script fails), write down the error and use `cargo check --target x86_64-pc-windows-msvc` instead; if neither works, Windows checks fall back to reviewers reading the diff and the user building on Windows.
 Run: `cd src-tauri && cargo check` → fails with `windows` crate errors (expected today).
 
-- [ ] **Step 3: Create the branch**
+- [x] **Step 3: Create the branch**
 
 ```bash
 git switch -c linux-port
@@ -110,16 +110,16 @@ pub fn system_name() -> String;                       // "System:" line of the d
 - Produces `keys.rs`: `pub const LBUTTON: u16 = 0x01; RBUTTON = 0x02; RETURN = 0x0D; SHIFT = 0x10; CONTROL = 0x11; MENU = 0x12; C = 0x43; V = 0x56;`
 - `overlay::hide_for_capture(app) -> Vec<tauri::WebviewWindow>` and `overlay::show_after_capture(&[tauri::WebviewWindow])` replace the `isize` versions.
 
-- [ ] **Step 1: Move Win32 code into `win.rs`.** `send_key` is today's `key()` + `SendInput`. `show_no_activate` is today's unsafe block from `overlay.rs` (`WS_EX_NOACTIVATE`), plus `WS_EX_TRANSPARENT | WS_EX_LAYERED` when `click_through` (from `labels.rs`). `local_time` wraps `GetLocalTime`. `system_name` is `diagnostics::windows_version`. `item_copy.rs`, `chat_command.rs`, `overlay.rs`, `labels.rs`, `hot_corner.rs`, `log.rs`, `diagnostics.rs` and the non-hook parts of `hotkeys.rs` call only `win::` and `keys::`. The mouse/keyboard hooks in `hotkeys.rs` and their `start_mouse_hook` get `#[cfg(windows)]`; on Linux `start_mouse_hook` is an empty function for now.
-- [ ] **Step 2: Gate the Windows-only modules.** `ocr.rs`: the Windows parts get `#[cfg(windows)]`; `Line`, `Image`, `read_both`'s merge helpers stay shared; on Linux `capture` and `read` return `Err("Screen read isn't available on Linux yet.".into())`. `trade_session.rs`: `protect` gets `#[cfg(windows)]`; on Linux it returns `Some(data.to_vec())` until Task 7. Its DPAPI test gets `#[cfg(windows)]`.
-- [ ] **Step 3: Write the Linux stubs** in `linux/mod.rs`: every function above returns its "nothing" value; `ui_scale` returns `window.scale_factor().unwrap_or(1.0)`; `local_time` returns UTC from `SystemTime` for now; `system_name` returns `"Linux"`.
-- [ ] **Step 4: Verify**
+- [x] **Step 1: Move Win32 code into `win.rs`.** `send_key` is today's `key()` + `SendInput`. `show_no_activate` is today's unsafe block from `overlay.rs` (`WS_EX_NOACTIVATE`), plus `WS_EX_TRANSPARENT | WS_EX_LAYERED` when `click_through` (from `labels.rs`). `local_time` wraps `GetLocalTime`. `system_name` is `diagnostics::windows_version`. `item_copy.rs`, `chat_command.rs`, `overlay.rs`, `labels.rs`, `hot_corner.rs`, `log.rs`, `diagnostics.rs` and the non-hook parts of `hotkeys.rs` call only `win::` and `keys::`. The mouse/keyboard hooks in `hotkeys.rs` and their `start_mouse_hook` get `#[cfg(windows)]`; on Linux `start_mouse_hook` is an empty function for now.
+- [x] **Step 2: Gate the Windows-only modules.** `ocr.rs`: the Windows parts get `#[cfg(windows)]`; `Line`, `Image`, `read_both`'s merge helpers stay shared; on Linux `capture` and `read` return `Err("Screen read isn't available on Linux yet.".into())`. `trade_session.rs`: `protect` gets `#[cfg(windows)]`; on Linux it returns `Some(data.to_vec())` until Task 7. Its DPAPI test gets `#[cfg(windows)]`.
+- [x] **Step 3: Write the Linux stubs** in `linux/mod.rs`: every function above returns its "nothing" value; `ui_scale` returns `window.scale_factor().unwrap_or(1.0)`; `local_time` returns UTC from `SystemTime` for now; `system_name` returns `"Linux"`.
+- [x] **Step 4: Verify**
 
 Run: `cargo check` and `cargo check --target x86_64-pc-windows-gnu` → both pass.
 Run: `cargo test` → existing Rust tests pass on Linux (settings, backup, supporter).
 Run: `npm run tauri build -- --no-bundle` → a Linux binary builds.
 
-- [ ] **Step 5: Commit** `git commit -am "Platform seam: Windows code behind win.rs, Linux stubs"`
+- [x] **Step 5: Commit** `git commit -am "Platform seam: Windows code behind win.rs, Linux stubs"`
 
 ---
 
@@ -135,7 +135,7 @@ Run: `npm run tauri build -- --no-bundle` → a Linux binary builds.
 - Consumes: the Task 1 signatures.
 - Produces: `x11::conn() -> Option<&'static (x11rb::rust_connection::RustConnection, usize)>` (connection and screen number, opened once in a `OnceLock`, `None` without a display); `pub(crate) fn pick_monitor(monitors: &[Bounds], x: i32, y: i32) -> Bounds` (the monitor containing the point, else the nearest, else zero).
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```rust
 #[test]
@@ -171,10 +171,10 @@ fn nothing_found_without_the_game() {
 
 Also a plain test that runs with `DISPLAY` removed in a child process (`std::process::Command` on the test binary with `env_remove("DISPLAY")` and a filter) and asserts `find_game_window() == None` and `cursor_pos() == (0, 0)`.
 
-- [ ] **Step 2: Run them**: `xvfb-run -a cargo test linux -- --include-ignored` → FAIL (stubs).
-- [ ] **Step 3: Implement.** `find_game_window`: windows from the root's `_NET_CLIENT_LIST`, falling back to `QueryTree` of the root when there is no window manager (Xvfb); match WM_CLASS first, then exact `_NET_WM_NAME`/`WM_NAME`. `foreground`: root `_NET_ACTIVE_WINDOW`, falling back to `GetInputFocus`. `game_client_rect`: `GetGeometry` + `TranslateCoordinates` to the root. `window_rect`: the same, as `Bounds`. `cursor_pos`: `QueryPointer` on the root. `monitor_rect`: RandR `GetMonitors` → `pick_monitor`. `main.rs`: under `#[cfg(not(windows))]`, set `GDK_BACKEND=x11` and `WEBKIT_DISABLE_DMABUF_RENDERER=1` when unset, before `run()` (edition 2024: `unsafe { std::env::set_var(..) }`, single-threaded at that point).
-- [ ] **Step 4: Run them**: same command → PASS.
-- [ ] **Step 5: Commit** `"Linux: game window, focus, cursor and monitors over X11"`
+- [x] **Step 2: Run them**: `xvfb-run -a cargo test linux -- --include-ignored` → FAIL (stubs).
+- [x] **Step 3: Implement.** `find_game_window`: windows from the root's `_NET_CLIENT_LIST`, falling back to `QueryTree` of the root when there is no window manager (Xvfb); match WM_CLASS first, then exact `_NET_WM_NAME`/`WM_NAME`. `foreground`: root `_NET_ACTIVE_WINDOW`, falling back to `GetInputFocus`. `game_client_rect`: `GetGeometry` + `TranslateCoordinates` to the root. `window_rect`: the same, as `Bounds`. `cursor_pos`: `QueryPointer` on the root. `monitor_rect`: RandR `GetMonitors` → `pick_monitor`. `main.rs`: under `#[cfg(not(windows))]`, set `GDK_BACKEND=x11` and `WEBKIT_DISABLE_DMABUF_RENDERER=1` when unset, before `run()` (edition 2024: `unsafe { std::env::set_var(..) }`, single-threaded at that point).
+- [x] **Step 4: Run them**: same command → PASS.
+- [x] **Step 5: Commit** `"Linux: game window, focus, cursor and monitors over X11"`
 
 ### Task 3: Keys, the item copy and the clipboard counter
 
@@ -184,7 +184,7 @@ Also a plain test that runs with `DISPLAY` removed in a child process (`std::pro
 **Interfaces:**
 - Produces: `pub(crate) fn vk_to_keycode(vk: u16) -> Option<u8>` (X keycode = evdev code + 8; letters, digits, F1–F24, Shift/Ctrl/Alt with their left/right VKs 0xA0–0xA5, Enter, Escape, Tab, Space, Backspace, arrows, Insert/Delete/Home/End/PageUp/PageDown, the US OEM punctuation keys, numpad); mouse VKs 0x01/0x02/0x04 map to pointer buttons in `is_key_down` through the `QueryPointer` mask. `is_key_down` for 0x10/0x11/0x12 is true when either side is down.
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```rust
 #[test]
@@ -225,10 +225,10 @@ fn every_clipboard_change_moves_the_counter() {
 }
 ```
 
-- [ ] **Step 2: Run them**: `xvfb-run -a cargo test keys clipboard -- --include-ignored` → FAIL.
-- [ ] **Step 3: Implement.** `send_key`: XTest `FakeInput` (KeyPress/KeyRelease) on the root, then flush; unknown VKs do nothing and write a debug line. `is_key_down`: `QueryKeymap` bit test. `clipboard_sequence`: a thread started on first use that selects XFixes `SetSelectionOwner` events for `CLIPBOARD` on the root and bumps an `AtomicU32` per event. It uses its own connection, since it blocks on `wait_for_event`. The first call starts the thread and returns 0.
-- [ ] **Step 4: Run them**: → PASS. `cargo test` → item_copy and chat_command compile unchanged.
-- [ ] **Step 5: Commit** `"Linux: key state, XTest key presses and the clipboard change counter"`
+- [x] **Step 2: Run them**: `xvfb-run -a cargo test keys clipboard -- --include-ignored` → FAIL.
+- [x] **Step 3: Implement.** `send_key`: XTest `FakeInput` (KeyPress/KeyRelease) on the root, then flush; unknown VKs do nothing and write a debug line. `is_key_down`: `QueryKeymap` bit test. `clipboard_sequence`: a thread started on first use that selects XFixes `SetSelectionOwner` events for `CLIPBOARD` on the root and bumps an `AtomicU32` per event. It uses its own connection, since it blocks on `wait_for_event`. The first call starts the thread and returns 0.
+- [x] **Step 4: Run them**: → PASS. `cargo test` → item_copy and chat_command compile unchanged.
+- [x] **Step 5: Commit** `"Linux: key state, XTest key presses and the clipboard change counter"`
 
 ### Task 4: Overlay and labels windows
 
@@ -238,9 +238,9 @@ fn every_clipboard_change_moves_the_counter() {
 **Interfaces:**
 - Consumes: Task 1 `show_no_activate`, `hide_window`, `is_shown`, `window_id` signatures.
 
-- [ ] **Step 1: Implement.** `window_id`: the Xlib window from `window.window_handle()` (`raw-window-handle` 0.6, `RawWindowHandle::Xlib`). `show_no_activate`: on the main thread through `app_handle().run_on_main_thread`, take `window.gtk_window()`, then `set_accept_focus(false)`, `set_keep_above(true)` and `show()`; when `click_through`, also `window.set_ignore_cursor_events(true)`. `hide_window`: `gtk_window().hide()` on the main thread. `is_shown`: `window.is_visible()`.
-- [ ] **Step 2: Verify**: `cargo clippy --all-targets` is clean. Build with `npm run tauri build -- --no-bundle`, then `timeout 10 xvfb-run -a src-tauri/target/release/lazy-poe2 2>&1 | grep -c -i 'critical\|panicked'` prints `0`. The real show/hide test is checkpoint A.
-- [ ] **Step 3: Commit** `"Linux: overlay and labels windows shown without taking focus"`
+- [x] **Step 1: Implement.** `window_id`: the Xlib window from `window.window_handle()` (`raw-window-handle` 0.6, `RawWindowHandle::Xlib`). `show_no_activate`: on the main thread through `app_handle().run_on_main_thread`, take `window.gtk_window()`, then `set_accept_focus(false)`, `set_keep_above(true)` and `show()`; when `click_through`, also `window.set_ignore_cursor_events(true)`. `hide_window`: `gtk_window().hide()` on the main thread. `is_shown`: `window.is_visible()`.
+- [x] **Step 2: Verify**: `cargo clippy --all-targets` is clean. Build with `npm run tauri build -- --no-bundle`, then `timeout 10 xvfb-run -a src-tauri/target/release/lazy-poe2 2>&1 | grep -c -i 'critical\|panicked'` prints `0`. The real show/hide test is checkpoint A.
+- [x] **Step 3: Commit** `"Linux: overlay and labels windows shown without taking focus"`
 
 ### Task 5: HiDPI scale
 
@@ -250,7 +250,7 @@ fn every_clipboard_change_moves_the_counter() {
 **Interfaces:**
 - Produces: `pub(crate) fn xft_dpi(resources: &str) -> Option<f64>`; `ui_scale` on Linux = `xft_dpi(root RESOURCE_MANAGER) / 96`, else 1.0, cached once.
 
-- [ ] **Step 1: Write the test**
+- [x] **Step 1: Write the test**
 
 ```rust
 #[test]
@@ -262,8 +262,8 @@ fn reads_xft_dpi() {
 }
 ```
 
-- [ ] **Step 2: Run**: `cargo test xft_dpi` → FAIL. **Step 3: Implement**: read the property, parse, and call `set_zoom(ui_scale)` on every webview window at setup and on each one built later. **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Linux: webviews zoomed to the desktop scale (Xft.dpi)"`
+- [x] **Step 2: Run**: `cargo test xft_dpi` → FAIL. **Step 3: Implement**: read the property, parse, and call `set_zoom(ui_scale)` on every webview window at setup and on each one built later. **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Linux: webviews zoomed to the desktop scale (Xft.dpi)"`
 
 ### 🧑 USER CHECKPOINT A (on the desktop, by Nurffe)
 
@@ -293,7 +293,7 @@ Failures go back into the plan as fix tasks before Phase 3.
 - Produces: `pub fn watch_real_key_releases(on_release: fn(u16))` in `linux/mod.rs`: a thread with its own connection selecting XInput2 `RawKeyRelease` on the root; events whose `sourceid` is the XTest device ("Virtual core XTEST keyboard") are skipped; others map keycode → VK (reverse of `vk_to_keycode`, sides folded with `either_side`) and call `on_release`. `pub(crate) fn keycode_to_vk(code: u8) -> Option<u16>`.
 - `hotkeys.rs` passes a function that clears `RELEASED_BY_COPY[vk]`, exactly what `keyboard_proc` does on Windows.
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```rust
 #[test]
@@ -315,8 +315,8 @@ fn xtest_releases_are_not_real_releases() {
 }
 ```
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Linux: real key releases tracked, so keys released by the copy still count as held"`
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Linux: real key releases tracked, so keys released by the copy still count as held"`
 
 ### Task 7: Log time, system name and the trade login file
 
@@ -326,7 +326,7 @@ fn xtest_releases_are_not_real_releases() {
 **Interfaces:**
 - Produces: `local_time` from `libc::localtime_r`; `system_name()` = `PRETTY_NAME` from `/etc/os-release` + `", "` + `XDG_SESSION_TYPE` + `" session, X11 via "` + `DISPLAY`. Example: `CachyOS Linux, wayland session, X11 via :0`. `trade_session::store` on Linux writes the file with mode 0600 (`OpenOptionsExt::mode(0o600)`, and `set_permissions` when the file already exists); `protect` stays the identity on Linux.
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```rust
 #[test]
@@ -346,8 +346,8 @@ fn local_time_is_sane() {
 
 Extract `fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()>` in `trade_session.rs` (on Windows it is plain `fs::write`) so the test needs no `AppHandle`.
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Linux: local log time, system name, private trade login file"`
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Linux: local log time, system name, private trade login file"`
 
 ### Task 8: Frontend texts and update checks on Linux
 
@@ -365,18 +365,18 @@ Texts shown on Linux (each needs its French entry in `src/i18n.ts`):
 - Shortcut warning: "{key} is Windows' own …" → "{key} is the usual \"{action}\" shortcut: …" with the rest unchanged.
 - `dailyUpdateCheck` returns at once on Linux. `checkForUpdate(true)` sets the message "On Linux, update with git pull and makepkg." and returns.
 
-- [ ] **Step 1: Write the test** `platform.test.ts`: with `navigator.userAgent` stubbed to a WebKitGTK Linux string, `isLinux` is true; with a Windows WebView2 string, false (`vi.stubGlobal` + `vi.resetModules()` before importing).
-- [ ] **Step 2: Run** `npx vitest run src/platform.test.ts` → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test` (includes `i18n-coverage`) and `npx vue-tsc --noEmit` → PASS.
-- [ ] **Step 5: Commit** `"Linux: texts that named Windows, no update checks"`
+- [x] **Step 1: Write the test** `platform.test.ts`: with `navigator.userAgent` stubbed to a WebKitGTK Linux string, `isLinux` is true; with a Windows WebView2 string, false (`vi.stubGlobal` + `vi.resetModules()` before importing).
+- [x] **Step 2: Run** `npx vitest run src/platform.test.ts` → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test` (includes `i18n-coverage`) and `npx vue-tsc --noEmit` → PASS.
+- [x] **Step 5: Commit** `"Linux: texts that named Windows, no update checks"`
 
 ### Task 9: Arch package
 
 **Files:**
 - Create: `packaging/arch/PKGBUILD`, `packaging/arch/lazypoe2.desktop`
 
-- [ ] **Step 1: Write the PKGBUILD.** `pkgname=lazypoe2-git`, `source=("lazypoe2::git+file://$startdir/../..")` (the committed checkout), `pkgver()` from `git describe --tags --long` or `0.3.15.r<count>.<hash>`. `depends=(webkit2gtk-4.1 gtk3 libayatana-appindicator xdotool)` (unverified list: check with `namcap`), `makedepends=(rust npm git)`. `build()`: `npm ci && npm run tauri build -- --no-bundle`. `package()`: binary to `/usr/bin/lazypoe2`, `src-tauri/icons/128x128.png` to `/usr/share/icons/hicolor/128x128/apps/lazypoe2.png`, the desktop file to `/usr/share/applications/`. Header comment: how to build (`cd packaging/arch && makepkg -si`), how to update (`git pull` then the same), how to remove (`sudo pacman -R lazypoe2-git`).
-- [ ] **Step 2: Verify in the sandbox**: `bash -n packaging/arch/PKGBUILD`; `desktop-file-validate packaging/arch/lazypoe2.desktop` if available.
-- [ ] **Step 3: Commit** `"Arch package for the Linux build"`
+- [x] **Step 1: Write the PKGBUILD.** `pkgname=lazypoe2-git`, `source=("lazypoe2::git+file://$startdir/../..")` (the committed checkout), `pkgver()` from `git describe --tags --long` or `0.3.15.r<count>.<hash>`. `depends=(webkit2gtk-4.1 gtk3 libayatana-appindicator xdotool)` (unverified list: check with `namcap`), `makedepends=(rust npm git)`. `build()`: `npm ci && npm run tauri build -- --no-bundle`. `package()`: binary to `/usr/bin/lazypoe2`, `src-tauri/icons/128x128.png` to `/usr/share/icons/hicolor/128x128/apps/lazypoe2.png`, the desktop file to `/usr/share/applications/`. Header comment: how to build (`cd packaging/arch && makepkg -si`), how to update (`git pull` then the same), how to remove (`sudo pacman -R lazypoe2-git`).
+- [x] **Step 2: Verify in the sandbox**: `bash -n packaging/arch/PKGBUILD`; `desktop-file-validate packaging/arch/lazypoe2.desktop` if available.
+- [x] **Step 3: Commit** `"Arch package for the Linux build"`
 
 ### 🧑 USER CHECKPOINT B (on the desktop)
 
@@ -421,3 +421,9 @@ Desktop check first. With the game showing an item, Nurffe runs `xwd -id <game w
 - Task 1: `show_no_activate(window, click_through, raise)` has a `raise` flag. `show_after_capture` passes `raise = false` (the old Windows behaviour); the overlay and labels pass `true`.
 - Ruling: `cargo fmt` is not run on files this work didn't touch (the upstream tree is not fmt-clean). Changed files should be fmt-clean.
 - The plan file lives in the repo; references to `src-tauri/src/linux/mod.rs` mean the Linux `win` module (`crate::win`).
+- Task 4: added Linux-only direct deps `raw-window-handle = "0.6"` and `gtk = "0.19"` (both already in Cargo.lock via tauri). `window_id` reads `HasWindowHandle` → `RawWindowHandle::Xlib`; `show_no_activate`/`hide_window` hop to the main thread with `app.run_on_main_thread`; `set_keep_above(raise)` and `set_ignore_cursor_events(true)` only when `click_through`.
+- Task 5: `ui_scale` reads the root `RESOURCE_MANAGER` property once (OnceLock); `set_zoom` is called only under `cfg(not(windows))` (Windows webviews are already scaled by the OS; labels is a configured window created at startup, so the setup loop covers it).
+- Task 6: `either_side` is compiled on all platforms (`pub(crate)`); `start_mouse_hook` on Linux starts `win::watch_real_key_releases` and sets `KEYBOARD_HOOK`. `input.rs` selects XInput2 `XIEventMask::RAW_KEY_RELEASE` on deviceid 0 (all) and takes the XTEST keyboard id from `list_input_devices` names.
+- Task 7: `/etc/os-release` PRETTY_NAME, `XDG_SESSION_TYPE`, `DISPLAY`; missing parts fall back to "Linux", "unknown", "no display". `write_private` on Windows is plain `fs::write`.
+- Task 8: `isLinux = navigator.userAgent.includes("Linux")`; new EN strings got 5 FR entries.
+- Task 9: `depends=(webkit2gtk-4.1 gtk3 libayatana-appindicator)`, `license=('GPL-3.0-only')`, no xdotool; pkgname `lazypoe2-git`.
