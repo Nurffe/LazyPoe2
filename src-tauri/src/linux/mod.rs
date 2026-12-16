@@ -115,6 +115,27 @@ pub fn window_id(window: &WebviewWindow) -> Option<WindowId> {
     }
 }
 
+/// Stacks `window` above the game: critical-notification type (KWin keeps those in a layer
+/// above even a focused fullscreen game) plus a transient link (KWin holds a transient above
+/// its parent whatever layer the parent is in). `false` when the X window id isn't available
+/// yet, so the caller can retry once; the reason is logged either way.
+fn stack_above_game(window: &WebviewWindow) -> bool {
+    let Some(conn) = x11::conn() else {
+        crate::debug::line(format!("[overlay] {}: no X connection, cannot stack above the game", window.label()));
+        return true; // Retrying cannot summon a connection.
+    };
+    let Some(id) = window_id(window) else { return false };
+    let game = find_game_window().map(|g| g as u32);
+    x11::set_kde_critical_notification(conn, id as u32);
+    x11::set_transient_for(conn, id as u32, game);
+    crate::debug::line(format!(
+        "[overlay] {} stacked above the game (critical notification, transient of {})",
+        window.label(),
+        game.map_or("nothing (no game window)".to_string(), |g| format!("{g:#x}"))
+    ));
+    true
+}
+
 /// Shows a window over everything without ever taking the focus; with `click_through` the
 /// mouse goes through the window too. GTK only accepts these calls on the main thread, and the
 /// overlay hides from its own cursor-watcher thread, so every call hops there.
@@ -128,28 +149,15 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
     let _ = app.run_on_main_thread(move || {
         let Ok(gtk_window) = window.gtk_window() else { return };
         // Stack the window above the game, before the first map and again at every re-show
-        // (the game may have restarted):
-        // 1. Critical-notification type: KWin keeps those in a layer above even a focused
-        //    fullscreen game; keep-above alone stays under it there.
-        // 2. Transient of the game: KWin then also holds it above its parent, whatever layer
-        //    the parent ends up in.
-        match (x11::conn(), window_id(&window)) {
-            (Some(conn), Some(id)) => {
-                let game = find_game_window().map(|g| g as u32);
-                x11::set_kde_critical_notification(conn, id as u32);
-                x11::set_transient_for(conn, id as u32, game);
-                crate::debug::line(format!(
-                    "[overlay] {} stacked above the game (critical notification, transient of {})",
-                    window.label(),
-                    game.map_or("nothing (no game window)".to_string(), |g| format!("{g:#x}"))
-                ));
-            }
-            (None, _) => {
-                crate::debug::line(format!("[overlay] {}: no X connection, cannot stack above the game", window.label()))
-            }
-            (_, None) => {
-                crate::debug::line(format!("[overlay] {}: no X window id yet, cannot stack above the game", window.label()))
-            }
+        // (the game may have restarted).
+        if !stack_above_game(&window) {
+            // A freshly created window has no X id at the instant of its first show: retry once.
+            let retry = window.clone();
+            let _ = gtk::glib::timeout_add_once(std::time::Duration::from_millis(250), move || {
+                if !stack_above_game(&retry) {
+                    crate::debug::line(format!("[overlay] {}: still no X window id, showing unstacked", retry.label()));
+                }
+            });
         }
         // Never takes focus, unlike Tauri's own show(): the game keeps it.
         let win = gtk_window.upcast_ref::<gtk::Window>();
