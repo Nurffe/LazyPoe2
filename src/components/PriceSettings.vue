@@ -80,6 +80,6 @@ h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 .check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: #c9c2ad; }
 .unit { gap: 0.3rem; }
 .refresh { margin: 0.3rem 0 0; }
-select { background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; }
+select { background-color: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; }
 .help { color: #8a8170; font-size: 0.85em; margin: 0.2rem 0 0.6rem; }
 </style>

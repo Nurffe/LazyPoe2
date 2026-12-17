@@ -87,7 +87,7 @@ onMounted(() => nextTick(() => emit("layout")));
 header { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; }
 h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .profile { display: flex; gap: 0.35rem; align-items: center; color: #8a8170; font-size: 0.85em; }
-.profile select { background: #1d1913; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
+.profile select { background-color: #1d1913; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
 .banner { margin: 0; padding: 0.25rem 0.5rem; border-radius: 4px; font-weight: 600; }
 .banner.brick { background: rgba(170, 20, 30, 0.45); border: 1px solid #d03a44; color: #ffd0d0; }
 .banner.danger { background: rgba(200, 120, 40, 0.2); border: 1px solid #a8692c; color: #f5bd80; }

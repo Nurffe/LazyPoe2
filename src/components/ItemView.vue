@@ -866,7 +866,7 @@ li { display: flex; width: fit-content; max-width: 100%; gap: 0.4em; margin-bott
   padding: 0.25rem 0.4rem; background: #1d1913; border: 1px solid #3a342a; border-radius: 4px; font-size: 0.85em;
 }
 .rule-edit input { width: 2.8em; background: #14110e; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
-.rule-edit select { background: #14110e; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
+.rule-edit select { background-color: #14110e; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
 .rule-edit .scope-fixed { color: #a59d8a; }
 .rule-edit button { background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; font: inherit; padding: 0 0.5rem; cursor: pointer; }
 .possible .mod-lines { color: var(--possible-mods, #c9c2ad); }

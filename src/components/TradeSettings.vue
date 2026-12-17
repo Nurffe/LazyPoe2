@@ -198,6 +198,6 @@ h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 .value { color: #c9c2ad; text-align: right; }
 .row { display: flex; align-items: center; gap: 0.8rem; }
 .count { width: 3.5rem; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; font: inherit; }
-select { background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; }
+select { background-color: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; }
 .help { color: #8a8170; font-size: 0.85em; margin: 0.2rem 0 0.6rem; }
 </style>
