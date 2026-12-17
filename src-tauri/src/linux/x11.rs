@@ -99,6 +99,7 @@ pub(crate) fn intern_atom(conn: &Shared, name: &str) -> Option<u32> {
 }
 
 /// Decodes an ATOM-typed property into atom ids; empty when missing or unreadable.
+#[cfg(test)]
 pub(crate) fn property_atoms(conn: &Shared, window: u32, property: u32) -> Vec<u32> {
     get_property_bytes(conn, window, property)
         .map(|bytes| bytes.as_chunks::<4>().0.iter().map(|chunk| u32::from_le_bytes(*chunk)).collect())
@@ -106,6 +107,7 @@ pub(crate) fn property_atoms(conn: &Shared, window: u32, property: u32) -> Vec<u
 }
 
 /// Resolves atom ids to their names for the debug log; unresolvable ones stay hex.
+#[cfg(test)]
 pub(crate) fn atom_names(conn: &Shared, atoms: &[u32]) -> Vec<String> {
     atoms
         .iter()
@@ -249,12 +251,6 @@ pub(crate) fn active_window(conn: &Shared) -> Option<u32> {
         }
     }
     None
-}
-
-/// Whether the WM lists `window` among its managed clients (`_NET_CLIENT_LIST` on the root).
-pub(crate) fn is_managed_client(conn: &Shared, window: u32) -> bool {
-    let Some(atoms) = net_atoms(conn) else { return false };
-    property_atoms(conn, root(conn), atoms.client_list).contains(&window)
 }
 
 /// The window with keyboard focus (`GetInputFocus`). Special focus values (none, pointer root)

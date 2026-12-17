@@ -352,6 +352,9 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     let Some(window) = app.get_webview_window(&current_label(&app)) else { return };
     let overlay = win::window_id(&window).unwrap_or_default();
     let game = win::find_game_window().unwrap_or_default();
+    // The app's own main window never counts as "interacting with the overlay": Alt-Tabbing
+    // to it must close the overlay like any other foreign window.
+    let main = app.get_webview_window("main").and_then(|w| win::window_id(&w)).unwrap_or_default();
     let threshold = CLOSE_DISTANCE * scale;
     let current = settings::current(&app);
     // Main and alternate keys alike.
@@ -403,7 +406,7 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         }
         let fg = foreground();
         // A native popup (a <select>'s option menu) is our own window taking focus: stay open.
-        let own_popup = fg != game && fg != overlay && win::is_own_window(fg);
+        let own_popup = fg != game && fg != overlay && fg != main && win::is_own_window(fg);
         if fg != game && fg != overlay && !own_popup {
             reason = "focus left the game"; // Alt-Tab or another window took focus.
             break;
@@ -419,7 +422,8 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         let down = mouse_button_down();
         let clicked = down && !was_down;
         was_down = down;
-        if clicked && !inside {
+        if clicked && !inside && !own_popup {
+            // Not while one of our popups is up: its option list may hang below the panel.
             reason = "click outside";
             break;
         }

@@ -24,17 +24,6 @@ const SETTLE: Duration = Duration::from_millis(60);
 
 /// Sends Ctrl+C to the game and returns the copied item text (one clipboard read).
 pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
-    let before = win::clipboard_sequence();
-    if crate::debug::on() {
-        crate::debug::line(format!(
-            "[copy] clipboard counter {before}; held before the copy: Ctrl {}, Alt {}, Shift {}, shortcut keys {:?}",
-            win::is_key_down(CONTROL),
-            win::is_key_down(MENU),
-            win::is_key_down(SHIFT),
-            shortcut_keys.iter().filter(|&&vk| win::is_key_down(vk)).collect::<Vec<_>>()
-        ));
-    }
-
     let waited = wait_modifiers_released();
     if crate::debug::on() && !waited.is_zero() {
         crate::debug::line(format!("[copy] waited {} ms for the held modifier(s) to lift", waited.as_millis()));
@@ -47,6 +36,18 @@ pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
     match win::focus_game_window() {
         Ok(()) => crate::debug::line("[copy] keyboard focus moved to the game"),
         Err(e) => crate::debug::line(format!("[copy] keyboard focus NOT moved to the game ({e})")),
+    }
+    // Read the counter as late as possible: anything touching the clipboard while the modifiers
+    // lifted would otherwise look like the game's copy.
+    let before = win::clipboard_sequence();
+    if crate::debug::on() {
+        crate::debug::line(format!(
+            "[copy] clipboard counter {before}; held before the copy: Ctrl {}, Alt {}, Shift {}, shortcut keys {:?}",
+            win::is_key_down(CONTROL),
+            win::is_key_down(MENU),
+            win::is_key_down(SHIFT),
+            shortcut_keys.iter().filter(|&&vk| win::is_key_down(vk)).collect::<Vec<_>>()
+        ));
     }
     send_copy();
 
