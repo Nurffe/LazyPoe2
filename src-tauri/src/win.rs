@@ -15,10 +15,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GWL_EXSTYLE, HWND_TOPMOST,
+    FindWindowW, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, GWL_EXSTYLE,
+    HWND_TOPMOST,
     IsWindowVisible, SetWindowLongPtrW, SetWindowPos, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
 };
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::{HSTRING, w};
 
 /// A window's native handle, as an integer (comparable, and Send).
@@ -52,6 +54,16 @@ pub fn find_game_window() -> Option<WindowId> {
 pub fn foreground() -> WindowId {
     // SAFETY: plain Win32 call.
     unsafe { GetForegroundWindow() }.0 as isize
+}
+
+/// True when `window` belongs to this process (native popups such as a <select>'s menu).
+pub fn is_own_window(window: WindowId) -> bool {
+    // SAFETY: plain Win32 call with an out-pointer.
+    unsafe {
+        let mut pid = 0u32;
+        let thread = GetWindowThreadProcessId(HWND(window as _), Some(&mut pid));
+        thread != 0 && pid == GetCurrentProcessId()
+    }
 }
 
 /// True when the game window is in front.

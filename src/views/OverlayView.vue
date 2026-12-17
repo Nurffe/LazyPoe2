@@ -249,8 +249,11 @@ async function onTooltipSpace(event: Event) {
   if (Math.abs(height - window.innerHeight) < 2) return;
   await fitWindow(window.innerWidth, height);
 }
-// Clicking back into the game closes the overlay, unless it is pinned.
-const onBlur = () => !pinned.value && hide();
+// Clicking back into the game closes the overlay, unless it is pinned. While a native <select>
+// popup is open the page loses focus but keeps the select as its active element: stay open then
+// (the Rust watcher has the same rule via its own-window check).
+const onBlur = () =>
+  !pinned.value && !(document.activeElement instanceof HTMLSelectElement) && hide();
 
 async function togglePin() {
   pinned.value = !pinned.value;

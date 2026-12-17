@@ -53,6 +53,26 @@ pub fn foreground() -> WindowId {
     x11::active_window(conn).or_else(|| x11::input_focus(conn)).unwrap_or(0) as WindowId
 }
 
+/// True when `window` belongs to this process: native popups (a <select>'s option menu) are
+/// separate windows that take X focus while open and must not count as "focus left".
+pub fn is_own_window(window: WindowId) -> bool {
+    let Some(conn) = x11::conn() else {
+        return false;
+    };
+    // Popups may carry no _NET_WM_PID themselves: walk up towards the app's frame.
+    let mut id = window as u32;
+    for _ in 0..8 {
+        if x11::window_pid(conn, id) == Some(std::process::id()) {
+            return true;
+        }
+        match x11::window_parent(conn, id) {
+            Some(parent) => id = parent,
+            None => return false,
+        }
+    }
+    false
+}
+
 /// True when the game window is in front.
 pub fn is_game_focused() -> bool {
     let front = foreground();

@@ -263,6 +263,19 @@ pub(crate) fn input_focus(conn: &Shared) -> Option<u32> {
     conn.0.get_input_focus().ok()?.reply().ok().map(|r| r.focus)
 }
 
+/// `_NET_WM_PID` of `window`, when set (CARDINAL, one element).
+pub(crate) fn window_pid(conn: &Shared, window: u32) -> Option<u32> {
+    let atom = conn.0.intern_atom(false, b"_NET_WM_PID").ok()?.reply().ok()?.atom;
+    let bytes = get_property_bytes(conn, window, atom)?;
+    (bytes.len() >= 4).then(|| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+/// The parent window, for walking popup/menu chains; None at the root or on failure.
+pub(crate) fn window_parent(conn: &Shared, window: u32) -> Option<u32> {
+    let reply = conn.0.query_tree(window).ok()?.reply().ok()?;
+    (reply.parent != 0).then_some(reply.parent)
+}
+
 /// The mouse pointer position in root coordinates.
 pub(crate) fn pointer_position(conn: &Shared) -> Option<(i32, i32)> {
     let reply = conn.0.query_pointer(root(conn)).ok()?.reply().ok()?;

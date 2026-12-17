@@ -402,7 +402,9 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
             continue;
         }
         let fg = foreground();
-        if fg != game && fg != overlay {
+        // A native popup (a <select>'s option menu) is our own window taking focus: stay open.
+        let own_popup = fg != game && fg != overlay && win::is_own_window(fg);
+        if fg != game && fg != overlay && !own_popup {
             reason = "focus left the game"; // Alt-Tab or another window took focus.
             break;
         }
@@ -434,7 +436,7 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         }
         // Released by the copy (Alt, the shortcut's key) but still held: counted as held.
         let held = keep_open.iter().any(|&k| crate::hotkeys::key_held(k)) || opener_held() || crate::mod_check_repeating();
-        if fg == overlay || inside || anchor.sticky || held {
+        if fg == overlay || own_popup || inside || anchor.sticky || held {
             continue; // Interacting with the overlay, opened to stay, or a keep-open key held.
         }
         let distance = (((cx - origin.0).pow(2) + (cy - origin.1).pow(2)) as f64).sqrt();
