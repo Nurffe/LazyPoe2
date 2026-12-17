@@ -343,8 +343,8 @@ pub fn hide(app: &AppHandle) {
     let label = current_label(app);
     let _ = app.emit("overlay-hidden", &label);
     let Some(window) = app.get_webview_window(&label) else { return };
-    // Shown through Win32 (to avoid stealing focus), so Tauri doesn't know it is
-    // visible and its hide() would be a no-op: hide it the same way.
+    // We show these windows through the platform seam (never taking the focus), so Tauri
+    // doesn't know they are visible and its hide() would be a no-op: hide them the same way.
     win::hide_window(&window);
 }
 

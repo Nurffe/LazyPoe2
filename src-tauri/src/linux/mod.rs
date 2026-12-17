@@ -148,27 +148,12 @@ fn stack_above_game(window: &WebviewWindow) -> bool {
     let game = find_game_window().map(|g| g as u32);
     x11::set_kde_critical_notification(conn, id as u32);
     x11::set_transient_for(conn, id as u32, game);
-    log_hint_state(conn, window.label(), id as u32, "after writing the hints");
-    if let Some(game) = game {
-        log_hint_state(conn, &format!("game {game:#x}"), game, "its own hints");
-    }
     crate::debug::line(format!(
         "[overlay] {} stacked above the game (critical notification, transient of {})",
         window.label(),
         game.map_or("nothing (no game window)".to_string(), |g| format!("{g:#x}"))
     ));
     true
-}
-
-/// What the server actually holds for `_NET_WM_WINDOW_TYPE` and `_NET_WM_STATE`: proves the
-/// hint writes stuck (or that something rewrote them) and shows the game's own claims --
-/// FULLSCREEN there would put it in KWin's active layer, above plain keep-above windows.
-fn log_hint_state(conn: &x11::Shared, label: &str, window: u32, when: &str) {
-    let Some(wm_type) = x11::intern_atom(conn, "_NET_WM_WINDOW_TYPE") else { return };
-    let Some(wm_state) = x11::intern_atom(conn, "_NET_WM_STATE") else { return };
-    let types = x11::atom_names(conn, &x11::property_atoms(conn, window, wm_type));
-    let states = x11::atom_names(conn, &x11::property_atoms(conn, window, wm_state));
-    crate::debug::line(format!("[overlay] {label} {when}: window-type {types:?}, state {states:?}"));
 }
 
 /// Shows a window over everything without ever taking the focus; with `click_through` the
@@ -214,12 +199,6 @@ pub fn show_no_activate(window: &WebviewWindow, click_through: bool, raise: bool
         let watcher = window.clone();
         let _ = gtk::glib::timeout_add_once(std::time::Duration::from_millis(400), move || {
             if let (Some(conn), Some(id)) = (x11::conn(), window_id(&watcher)) {
-                log_hint_state(conn, watcher.label(), id as u32, "400 ms after showing");
-                crate::debug::line(format!(
-                    "[overlay] {} listed by the WM as a managed client: {}",
-                    watcher.label(),
-                    x11::is_managed_client(conn, id as u32)
-                ));
                 match x11::window_geometry(conn, id as u32) {
                     Some(g) => crate::debug::line(format!(
                         "[overlay] {} mapped at {},{} {}x{}",
