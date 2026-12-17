@@ -4,16 +4,14 @@
 fn main() {
     #[cfg(not(windows))]
     {
-        // GTK must render through X11 (not Wayland) so the overlay shares the game's display,
-        // and WebKitGTK's accelerated compositing corrupts the overlay over a fullscreen game:
-        // regions stop repainting and vanish until hovered again (recording 2026-12-17). The
-        // build-16g test of these flags was void -- back then the webview never mapped at all.
+        // GTK must render through X11 (not Wayland) so the overlay shares the game's display.
         // Set only when the user has not chosen otherwise. Edition 2024 makes `set_var` unsafe;
-        // this runs before any thread starts, so it is sound here.
+        // this runs before any thread starts, so it is sound here. (The vanishing-overlays bug
+        // turned out to be WebKitGTK 2.54's damage-tracking regression, fixed in the frontend's
+        // repaint-kick.ts; the WEBKIT_DISABLE_COMPOSITING_MODE build-16i test changed nothing.)
         for (key, value) in [
             ("GDK_BACKEND", "x11"),
             ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
-            ("WEBKIT_DISABLE_COMPOSITING_MODE", "1"),
         ] {
             if std::env::var_os(key).is_none() {
                 // SAFETY: single-threaded at startup, per the comment above.

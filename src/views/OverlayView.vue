@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { startRepaintKick } from "../repaint-kick";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -277,6 +278,7 @@ async function onMagnifier() {
 }
 
 const unlisteners: UnlistenFn[] = [];
+const stopRepaintKick = startRepaintKick();
 onMounted(async () => {
   watchDebugState();
   document.documentElement.classList.add("overlay");
@@ -344,6 +346,7 @@ onMounted(async () => {
   invoke("overlay_ready").catch(() => {});
 });
 onUnmounted(() => {
+  stopRepaintKick();
   unlisteners.forEach((unlisten) => unlisten());
   window.removeEventListener("blur", onBlur);
   window.removeEventListener("resize", onResize);

@@ -32,3 +32,6 @@ src-tauri/supporter.key
 
 # Local notes for Claude Code (not part of the project)
 CLAUDE.md
+
+# Screen recordings dropped here while testing
+*.mp4
