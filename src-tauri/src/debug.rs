@@ -66,10 +66,19 @@ pub fn line(message: impl AsRef<str>) {
         if !HEADER_WRITTEN.swap(true, Ordering::Relaxed) {
             let _ = writeln!(
                 file,
-                "=== LazyPoe2 {} ({}) diagnostic build 2026-12-17a ===",
+                "=== LazyPoe2 {} ({}) diagnostic build 2026-12-17b ===",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS
             );
+            // The rendering path decides whether the 2.54 wipe bug applies; log what was in force.
+            for key in [
+                "GDK_BACKEND",
+                "WEBKIT_DISABLE_DMABUF_RENDERER",
+                "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+                "WEBKIT_DISABLE_COMPOSITING_MODE",
+            ] {
+                let _ = writeln!(file, "    {key}={:?}", std::env::var(key).ok());
+            }
         }
         let _ = writeln!(file, "[{:>4}.{:03}] {}", ms / 1000, ms % 1000, anonymize(message.as_ref()));
     }

@@ -4,7 +4,6 @@
 // look at their area every 150 ms (no text read) notices at once that it changed; then, or
 // every 2 s anyway, the area is read again and the labels go once the names are gone.
 import { onMounted, onUnmounted, ref } from "vue";
-import { startRepaintKick } from "../repaint-kick";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { matchNames, type ScreenLine } from "../item/screen-read";
@@ -106,7 +105,6 @@ function stop() {
   timer = undefined;
 }
 
-const stopRepaintKick = startRepaintKick();
 onMounted(async () => {
   document.documentElement.classList.add("labels");
   unlisten = await listen<{ labels: Label[]; watch: Area | null; names: string[] }>("labels", ({ payload }) => {
@@ -122,7 +120,6 @@ onMounted(async () => {
   });
 });
 onUnmounted(() => {
-  stopRepaintKick();
   stop();
   unlisten?.();
 });
