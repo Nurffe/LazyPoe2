@@ -50,3 +50,30 @@ jobs:
           name: LazyPoe2-linux-appimage
           path: src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/linux-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LazyPoe2-linux-appimage
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          appimage=$(ls LazyPoe2_*.AppImage)
+          sha256sum "$appimage" > "$appimage.sha256"
+          gh release create "$GITHUB_REF_NAME" "$appimage" "$appimage.sha256" --repo "$GITHUB_REPOSITORY" \
+            --title "LazyPoe2 Linux $GITHUB_REF_NAME" --prerelease --notes-file - <<EOF
+          Linux build of LazyPoe2 (X11/XWayland; on KDE Wayland, XWayland is used automatically).
+
+          Install: \`chmod +x $appimage\`, then run it.
+          Update: download the new AppImage and replace the old file.
+          Verify: \`sha256sum -c $appimage.sha256\`
+
+          Built from commit $GITHUB_SHA.
+          EOF
