@@ -3,7 +3,7 @@ name: Linux AppImage
 
 on:
   push:
-    branches: [linux-port, linux-appimage-ci]
+    branches: [linux-port, "linux-port-*", linux-appimage-ci]
     tags: ["linux-v*"]
   pull_request:
     branches: [linux-port]
@@ -65,15 +65,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          appimage=$(ls LazyPoe2_*.AppImage)
+          # linux-v0.3.28-1 must ship LazyPoe2_0.3.28_amd64.AppImage, not whatever the commit built.
+          version=${GITHUB_REF_NAME#linux-v}
+          version=${version%-*}
+          appimage=LazyPoe2_${version}_amd64.AppImage
+          [ -f "$appimage" ] || { echo "::error::tag $GITHUB_REF_NAME expects $appimage, built: $(ls ./*.AppImage)"; exit 1; }
           sha256sum "$appimage" > "$appimage.sha256"
           gh release create "$GITHUB_REF_NAME" "$appimage" "$appimage.sha256" --repo "$GITHUB_REPOSITORY" \
             --title "LazyPoe2 Linux $GITHUB_REF_NAME" --prerelease --notes-file - <<EOF
           Linux build of LazyPoe2 (X11/XWayland; on KDE Wayland, XWayland is used automatically).
 
-          Install: \`chmod +x $appimage\`, then run it.
-          Update: download the new AppImage and replace the old file.
-          Verify: \`sha256sum -c $appimage.sha256\`
+          Verify the download: \`sha256sum -c $appimage.sha256\`
+          Install: \`mkdir -p ~/Applications && mv $appimage ~/Applications/LazyPoe2.AppImage && chmod +x ~/Applications/LazyPoe2.AppImage\`, then run it.
+          Update: verify the new download the same way, then move it over the same file (\`~/Applications/LazyPoe2.AppImage\`). Keeping that one name keeps "start with the system" pointing at it.
 
           Built from commit $GITHUB_SHA.
           EOF
