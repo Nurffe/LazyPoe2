@@ -31,6 +31,20 @@ jobs:
       - run: npm test
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
       - run: npm run tauri build
+      # The AppImage carries the runner's WebKitGTK, not the desktop's: its version goes in the log.
+      - name: Bundled WebKit
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE"/src-tauri/target/release/bundle/appimage/*.AppImage --appimage-extract > /dev/null
+          ls squashfs-root/usr/lib | grep -i webkit2gtk
+      # Still running after 15 s (timeout's 124) and no crash or missing library in its output.
+      - name: Start-up smoke
+        run: |
+          status=0
+          timeout 15 xvfb-run -a src-tauri/target/release/bundle/appimage/*.AppImage --appimage-extract-and-run > run.log 2>&1 || status=$?
+          cat run.log
+          [ "$status" -eq 124 ] || { echo "::error::the app exited early (status $status)"; exit 1; }
+          ! grep -i -E 'panicked|error while loading shared libraries|EGL_BAD' run.log
       - uses: actions/upload-artifact@v4
         with:
           name: LazyPoe2-linux-appimage
