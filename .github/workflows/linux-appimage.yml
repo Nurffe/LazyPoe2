@@ -1,0 +1,38 @@
+# Builds the Linux port and its AppImage (no secrets). A linux-v* tag publishes it as a release.
+name: Linux AppImage
+
+on:
+  push:
+    branches: [linux-port, linux-appimage-ci]
+    tags: ["linux-v*"]
+  pull_request:
+    branches: [linux-port]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev xvfb file
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - run: npm run tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LazyPoe2-linux-appimage
+          path: src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
